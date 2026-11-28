@@ -1,13 +1,90 @@
 :root {
+  /* Brand Colors */
   --color-primary: #1D356D;
-  --color-secondary: #52366F;
-  --color-accent: #86396E;
-  --color-highlight: #C23E73;
-}
+  --color-primary-hover: #152854;
+  --color-primary-subtle: #EEF2FA;
 
-@theme inline {
-  --color-brand-primary: var(--color-primary);
-  --color-brand-secondary: var(--color-secondary);
-  --color-brand-accent: var(--color-accent);
-  --color-brand-highlight: var(--color-highlight);
+  --color-secondary: #52366F;
+  --color-secondary-hover: #412A59;
+  --color-secondary-subtle: #F3EFF8;
+
+  --color-accent: #86396E;
+  --color-accent-hover: #6E2D5A;
+  --color-accent-subtle: #F9EFF5;
+
+  --color-highlight: #C23E73;
+  --color-highlight-hover: #A63160;
+  --color-highlight-subtle: #FDF0F5;
+
+  /* Brand Gradients */
+  --gradient-brand: linear-gradient(135deg, #1D356D 0%, #52366F 36%, #86396E 70%, #C23E73 100%);
+  --gradient-hero: linear-gradient(135deg, #0F1E42 0%, #1D356D 46%, #52366F 82%, #86396E 100%);
+
+  /* Background Colors */
+  --bg-page: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --bg-muted: #E2E8F0;
+  --bg-dark: #0F172A;
+
+  /* Text Colors */
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --text-inverse: #FFFFFF;
+  --text-on-dark-muted: #CBD5E1;
+
+  /* Border Colors */
+  --border-default: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --border-brand: #1D356D;
+
+  /* Semantic Status Colors */
+  --color-success: #15803D;
+  --color-success-bg: #F0FDF4;
+  --color-success-border: #BBF7D0;
+
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
+
+  --color-error: #B91C1C;
+  --color-error-bg: #FEF2F2;
+  --color-error-border: #FECACA;
+
+  --color-info: #1D356D;
+  --color-info-bg: #EEF2FA;
+  --color-info-border: #C7D7F4;
+
+  /* Typography */
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing & Layout */
+  --container-max: 80rem;
+  --space-section-sm: 3rem;
+  --space-section-md: 4.5rem;
+  --space-section-lg: 6rem;
+
+  /* Border Radius */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 12px 28px -6px rgba(29, 53, 109, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --shadow-brand: 0 10px 25px -5px rgba(194, 62, 115, 0.25);
+
+  /* Transitions & Focus */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  --focus-ring-color: #C23E73;
+  --focus-ring: 0 0 0 3px rgba(194, 62, 115, 0.35);
 }

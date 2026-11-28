@@ -4,12 +4,25 @@ Next.js (App Router) + React + TypeScript + Tailwind CSS frontend application fo
 
 ## Tech Stack
 
-- **Framework:** Next.js (App Router)
-- **UI Library:** React
+- **Framework:** Next.js 16 (App Router)
+- **UI Library:** React 19
 - **Language:** TypeScript
-- **Styling:** Tailwind CSS
+- **Styling:** Tailwind CSS v4 + centralized CSS design tokens (`src/styles/variables.css`)
 - **Icons:** Lucide React
-- **Charts:** Recharts
+- **Charts:** Recharts (for future analytics)
+
+## Routes
+
+- `/` — Homepage
+- `/linux-vps` — Linux VPS product page
+- `/windows-vps` — Windows VPS product page
+- `/pricing` — Interactive VPS pricing & comparison table
+- `/about` — About RAJBULL VPS
+- `/contact` — Contact status page
+- `/login` — Login UI (Phase 2 preview; auth backend scheduled for Phase 4)
+- `/register` — Registration UI (Phase 2 preview; auth backend scheduled for Phase 4)
+- `/checkout` — Order review UI (display-only; payment disabled until Razorpay integration)
+- `/terms`, `/privacy`, `/refund` — Draft legal policy layouts
 
 ## Setup
 
