@@ -1,0 +1,13 @@
+:root {
+  --color-primary: #1D356D;
+  --color-secondary: #52366F;
+  --color-accent: #86396E;
+  --color-highlight: #C23E73;
+}
+
+@theme inline {
+  --color-brand-primary: var(--color-primary);
+  --color-brand-secondary: var(--color-secondary);
+  --color-brand-accent: var(--color-accent);
+  --color-brand-highlight: var(--color-highlight);
+}

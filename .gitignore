@@ -1,0 +1,104 @@
+# Dependencies
+node_modules/
+
+# Build & Framework Outputs
+.next/
+out/
+dist/
+build/
+coverage/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.secret
+*.secrets
+*secret*.json
+*secret*.yaml
+*secret*.yml
+*credentials*.json
+*service-account*.json
+*firebase-adminsdk*.json
+*.token
+tokens/
+.auth/
+config/local.*
+*.local.json
+*.local.ts
+*.local.js
+
+# SSH Keys, SSL/TLS Certificates & Cryptographic Material
+certs/
+ssl/
+keys/
+.ssh/
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.csr
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+authorized_keys
+known_hosts
+
+# Cloud & Infrastructure Secrets / State
+.aws/
+.gcp/
+.azure/
+.kube/
+kubeconfig*
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# Database Dumps, Local Databases & Backups
+backups/
+dumps/
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & Temporary Files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+.eslintcache
+tmp/
+temp/
+
+# Generated Prisma / TypeScript Artifacts
+prisma/generated/
+
+# OS-Specific Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+._*
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
