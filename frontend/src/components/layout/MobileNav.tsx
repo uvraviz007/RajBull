@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
-import { buttonClasses } from "@/components/ui/Button";
+import { LayoutDashboard, LogOut, User, X } from "lucide-react";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { siteConfig } from "@/config/site";
 import { cn } from "@/utils/cn";
 
@@ -11,12 +11,22 @@ export interface MobileNavProps {
   isOpen: boolean;
   onClose: () => void;
   pathname: string;
+  isCustomerAuthenticated?: boolean;
+  onLogout?: () => Promise<void>;
+  loggingOut?: boolean;
 }
 
 /**
  * Responsive slide-over mobile navigation drawer with Escape handling.
  */
-export function MobileNav({ isOpen, onClose, pathname }: MobileNavProps) {
+export function MobileNav({
+  isOpen,
+  onClose,
+  pathname,
+  isCustomerAuthenticated = false,
+  onLogout,
+  loggingOut = false,
+}: MobileNavProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -36,7 +46,12 @@ export function MobileNav({ isOpen, onClose, pathname }: MobileNavProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+    <div
+      className="fixed inset-0 z-50 lg:hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mobile navigation"
+    >
       <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs" onClick={onClose} />
       <nav className="fixed inset-y-0 right-0 flex w-full max-w-xs flex-col bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-lg)]">
         <div className="flex items-center justify-between border-b border-[var(--border-default)] pb-4">
@@ -80,20 +95,56 @@ export function MobileNav({ isOpen, onClose, pathname }: MobileNavProps) {
         </ul>
 
         <div className="mt-6 flex flex-col gap-2.5 border-t border-[var(--border-default)] pt-5">
-          <Link
-            href={siteConfig.authNav.login.href}
-            onClick={onClose}
-            className={buttonClasses({ variant: "outline", size: "md", fullWidth: true })}
-          >
-            {siteConfig.authNav.login.label}
-          </Link>
-          <Link
-            href={siteConfig.authNav.register.href}
-            onClick={onClose}
-            className={buttonClasses({ variant: "highlight", size: "md", fullWidth: true })}
-          >
-            {siteConfig.authNav.register.label}
-          </Link>
+          {isCustomerAuthenticated ? (
+            <>
+              <Link
+                href="/dashboard"
+                onClick={onClose}
+                className={buttonClasses({ variant: "primary", size: "md", fullWidth: true })}
+              >
+                <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                <span>Dashboard</span>
+              </Link>
+              <Link
+                href="/dashboard/profile"
+                onClick={onClose}
+                className={buttonClasses({ variant: "outline", size: "md", fullWidth: true })}
+              >
+                <User className="h-4 w-4" aria-hidden="true" />
+                <span>Profile</span>
+              </Link>
+              <Button
+                variant="highlight"
+                size="md"
+                fullWidth
+                isLoading={loggingOut}
+                onClick={async () => {
+                  await onLogout?.();
+                  onClose();
+                }}
+                leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+              >
+                Logout
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link
+                href={siteConfig.authNav.login.href}
+                onClick={onClose}
+                className={buttonClasses({ variant: "outline", size: "md", fullWidth: true })}
+              >
+                {siteConfig.authNav.login.label}
+              </Link>
+              <Link
+                href={siteConfig.authNav.register.href}
+                onClick={onClose}
+                className={buttonClasses({ variant: "highlight", size: "md", fullWidth: true })}
+              >
+                {siteConfig.authNav.register.label}
+              </Link>
+            </>
+          )}
         </div>
       </nav>
     </div>

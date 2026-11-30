@@ -3,57 +3,68 @@ export interface PasswordStrength {
   label: "Very weak" | "Weak" | "Fair" | "Good" | "Strong";
   checks: {
     minLength: boolean;
-    hasUppercase: boolean;
-    hasLowercase: boolean;
-    hasNumber: boolean;
-    hasSpecial: boolean;
+    maxLength: boolean;
+    hasVariety: boolean;
   };
 }
+
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * Basic client-side email format validation for form usability.
- * Backend validation remains authoritative in future phases.
  */
 export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email.trim());
 }
 
 /**
- * Evaluates password strength for registration usability feedback.
+ * Evaluates password strength for 12-128 character passwords and passphrases
+ * without forcing arbitrary character-class combinations.
  */
 export function evaluatePasswordStrength(password: string): PasswordStrength {
   const checks = {
-    minLength: password.length >= 8,
-    hasUppercase: /[A-Z]/.test(password),
-    hasLowercase: /[a-z]/.test(password),
-    hasNumber: /[0-9]/.test(password),
-    hasSpecial: /[^A-Za-z0-9]/.test(password),
+    minLength: password.length >= PASSWORD_MIN_LENGTH,
+    maxLength: password.length <= PASSWORD_MAX_LENGTH,
+    hasVariety: new Set(password).size >= 6,
   };
-
-  const passedCount = Object.values(checks).filter(Boolean).length;
-
-  let score: PasswordStrength["score"] = 0;
-  let label: PasswordStrength["label"] = "Very weak";
 
   if (password.length === 0) {
     return { score: 0, label: "Very weak", checks };
   }
 
-  if (passedCount <= 2) {
-    score = 1;
-    label = "Weak";
-  } else if (passedCount === 3) {
-    score = 2;
-    label = "Fair";
-  } else if (passedCount === 4) {
-    score = 3;
-    label = "Good";
-  } else {
-    score = 4;
-    label = "Strong";
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return { score: 1, label: "Weak", checks };
   }
 
-  return { score, label, checks };
+  if (!checks.hasVariety) {
+    return { score: 1, label: "Weak", checks };
+  }
+
+  if (password.length >= 20) {
+    return { score: 4, label: "Strong", checks };
+  }
+
+  if (password.length >= 16) {
+    return { score: 3, label: "Good", checks };
+  }
+
+  return { score: 2, label: "Fair", checks };
+}
+
+/**
+ * Sanitizes internal redirect paths to prevent open-redirect vulnerabilities.
+ */
+export function sanitizeInternalRedirect(
+  target: string | null | undefined,
+  fallback = "/dashboard",
+): string {
+  if (!target) return fallback;
+  const trimmed = target.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return fallback;
+  }
+  return trimmed;
 }

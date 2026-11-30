@@ -19,11 +19,10 @@ import { buttonClasses } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Container } from "@/components/ui/Container";
 import { FeatureCard } from "@/components/ui/FeatureCard";
-import { PricingCard } from "@/components/ui/PricingCard";
+import { DynamicPlanGrid } from "@/components/pricing/DynamicPlanGrid";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getFaqsByCategory } from "@/data/faqs";
 import { getOperatingSystemsByFamily } from "@/data/operating-systems";
-import { getPlansByCategory, SAMPLE_DATA_NOTICE } from "@/data/plans";
 
 export const metadata: Metadata = {
   title: "Windows VPS Hosting",
@@ -56,7 +55,6 @@ const WINDOWS_USE_CASES = [
 ];
 
 export default function WindowsVpsPage() {
-  const windowsPlans = getPlansByCategory("windows");
   const windowsOses = getOperatingSystemsByFamily("windows");
   const windowsFaqs = [
     ...getFaqsByCategory("windows"),
@@ -124,7 +122,10 @@ export default function WindowsVpsPage() {
               className="flex items-start gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3 text-xs text-[var(--color-info)] sm:text-sm"
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{SAMPLE_DATA_NOTICE}</span>
+              <span>
+                Live INR pricing loaded directly from the RAJBULL VPS catalog. Windows Server
+                licensing applies where indicated during OS selection.
+              </span>
             </div>
 
             <div
@@ -140,10 +141,13 @@ export default function WindowsVpsPage() {
             </div>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {windowsPlans.map((plan) => (
-              <PricingCard key={plan.id} plan={plan} />
-            ))}
+          <div className="mt-10">
+            <DynamicPlanGrid
+              category="WINDOWS"
+              columnsClassName="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+              emptyTitle="No Windows VPS plans active"
+              emptyDescription="Check back soon or explore our Linux VPS plans."
+            />
           </div>
         </Container>
       </section>

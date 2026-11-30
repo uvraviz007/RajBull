@@ -1,0 +1,402 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 5: Plans & Order Management",
+    "_postman_id": "e8d4f2b0-9c41-4e7f-b2c1-rajbullphase501",
+    "description": "End-to-end API collection for Phase 5 (VPS Catalog, Customer Quote & Order Management, Owner Plan Management with TOTP MFA, and Security Negative Tests). Port 5001 is used locally on macOS.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001/api", "type": "string" },
+    { "key": "csrf_token", "value": "", "type": "string" },
+    { "key": "customer_email", "value": "", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "plan_slug", "value": "rb-linux-developer", "type": "string" },
+    { "key": "plan_id", "value": "", "type": "string" },
+    { "key": "operating_system_id", "value": "", "type": "string" },
+    { "key": "incompatible_os_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "admin_plan_id", "value": "", "type": "string" },
+    { "key": "idempotency_key", "value": "rb-postman-order-0001", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Public Catalog",
+      "item": [
+        {
+          "name": "List Active VPS Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.plans && body.data.plans.length > 0) {",
+                  "  const first = body.data.plans[0];",
+                  "  pm.collectionVariables.set('plan_id', first.id);",
+                  "  pm.collectionVariables.set('plan_slug', first.slug);",
+                  "  if (first.operatingSystems && first.operatingSystems.length > 0) {",
+                  "    pm.collectionVariables.set('operating_system_id', first.operatingSystems[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/plans?billingCycle=MONTHLY&sortBy=displayOrder&sortOrder=asc"
+          }
+        },
+        {
+          "name": "List Linux VPS Plans Only",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/plans?category=LINUX&billingCycle=YEARLY"
+          }
+        },
+        {
+          "name": "Get Plan Details by Slug",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/plans/{{plan_slug}}"
+          }
+        },
+        {
+          "name": "Get Compatible Operating Systems by Plan Slug",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/plans/{{plan_slug}}/operating-systems"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Customer Quote & Order Management",
+      "item": [
+        {
+          "name": "Fetch CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('CSRF token returned', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('csrf_token', pm.response.json().data.csrfToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/csrf"
+          }
+        },
+        {
+          "name": "Customer Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer logged in', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Calculate Authoritative Order Quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"QUARTERLY\",\n  \"quantity\": 1,\n  \"hostname\": \"app1.rajbull.in\"\n}"
+            },
+            "url": "{{base_url}}/orders/quote"
+          }
+        },
+        {
+          "name": "Create Order (Idempotent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created or idempotent replay', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "const order = pm.response.json().data.order;",
+                  "if (order && order.id) pm.collectionVariables.set('order_id', order.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"QUARTERLY\",\n  \"quantity\": 1,\n  \"hostname\": \"app1.rajbull.in\"\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "List My Orders",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Order Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{order_id}}"
+          }
+        },
+        {
+          "name": "Cancel Pending Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "url": "{{base_url}}/orders/{{order_id}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Owner Plan Management (MFA Protected)",
+      "item": [
+        {
+          "name": "Owner Login Step 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        },
+        {
+          "name": "List Operating Systems (Owner)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/operating-systems"
+          }
+        },
+        {
+          "name": "List All Plans (Owner)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/plans"
+          }
+        },
+        {
+          "name": "Create VPS Plan (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('admin_plan_id', pm.response.json().data.plan.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"RB Linux Custom Edge\",\n  \"slug\": \"rb-linux-custom-edge\",\n  \"description\": \"Custom owner-managed NVMe VPS\",\n  \"productType\": \"LINUX\",\n  \"cpuCores\": 4,\n  \"ramMB\": 8192,\n  \"storageGB\": 120,\n  \"storageType\": \"NVME\",\n  \"bandwidthLimitGB\": 4000,\n  \"networkSpeedMbps\": 2000,\n  \"ipv4Count\": 1,\n  \"features\": [\"Dedicated IPv4\", \"NVMe RAID-10\"],\n  \"isActive\": true,\n  \"isFeatured\": false,\n  \"availabilityStatus\": \"AVAILABLE\",\n  \"displayOrder\": 99,\n  \"prices\": [\n    { \"billingCycle\": \"MONTHLY\", \"amountPaise\": 219900, \"discountPaise\": 0, \"currency\": \"INR\", \"isActive\": true }\n  ],\n  \"operatingSystemIds\": [\"{{operating_system_id}}\"]\n}"
+            },
+            "url": "{{base_url}}/admin/plans"
+          }
+        },
+        {
+          "name": "Update VPS Plan (Owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated owner-managed NVMe VPS description\"\n}"
+            },
+            "url": "{{base_url}}/admin/plans/{{admin_plan_id}}"
+          }
+        },
+        {
+          "name": "Toggle Plan Availability Status (Owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"availabilityStatus\": \"LIMITED\",\n  \"isActive\": true\n}"
+            },
+            "url": "{{base_url}}/admin/plans/{{admin_plan_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Negative Security Tests",
+      "item": [
+        {
+          "name": "Reject Unauthenticated Order Creation (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\"\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "Reject Client Price Tampering (400/409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "rb-postman-tamper-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"totalPaise\": 100\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "Reject Missing Idempotency Key (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\"\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "Reject Incompatible OS for Plan (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{incompatible_os_id}}\",\n  \"billingCycle\": \"MONTHLY\"\n}"
+            },
+            "url": "{{base_url}}/orders/quote"
+          }
+        },
+        {
+          "name": "Block Customer Access to Owner Admin Plans (401/403)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/plans"
+          }
+        }
+      ]
+    }
+  ]
+}

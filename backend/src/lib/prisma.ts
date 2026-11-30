@@ -35,10 +35,8 @@ export function getPrismaClient(): PrismaClient {
 
   const { client, pool } = createPrismaInstance();
 
-  if (env.NODE_ENV !== 'production') {
-    globalForPrisma.prisma = client;
-    globalForPrisma.pool = pool;
-  }
+  globalForPrisma.prisma = client;
+  globalForPrisma.pool = pool;
 
   return client;
 }

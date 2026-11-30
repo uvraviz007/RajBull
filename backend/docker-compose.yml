@@ -24,6 +24,15 @@ services:
       timeout: 5s
       retries: 10
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: rajbull_vps_mailpit
+    restart: unless-stopped
+    ports:
+      # Local-only SMTP and Web UI for isolated email testing during development.
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   rajbull_postgres_data:
     name: rajbull_vps_postgres_data

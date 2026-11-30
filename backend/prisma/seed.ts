@@ -2,6 +2,7 @@ import 'dotenv/config';
 import {
   BillingCycle,
   OsFamily,
+  PlanAvailabilityStatus,
   PrismaClient,
   ProductType,
   StorageType,
@@ -15,6 +16,7 @@ interface SeedOsInput {
   family: OsFamily;
   architecture: string;
   requiresLicense: boolean;
+  priceModifierPaise: number;
   isActive: boolean;
 }
 
@@ -29,6 +31,10 @@ interface SeedPlanInput {
   storageType: StorageType;
   bandwidthLimitGB: number;
   networkSpeedMbps: number;
+  ipv4Count: number;
+  features: string[];
+  isFeatured: boolean;
+  availabilityStatus: PlanAvailabilityStatus;
   displayOrder: number;
   monthlyPricePaise: number;
   osSlugs: string[];
@@ -38,64 +44,71 @@ const PROPOSED_OPERATING_SYSTEMS: SeedOsInput[] = [
   {
     slug: 'ubuntu-24-04-lts',
     name: 'Ubuntu',
-    version: '24.04 LTS (Proposed)',
+    version: '24.04 LTS (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'ubuntu-22-04-lts',
     name: 'Ubuntu',
-    version: '22.04 LTS (Proposed)',
+    version: '22.04 LTS (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'debian-12',
     name: 'Debian',
-    version: '12 Bookworm (Proposed)',
+    version: '12 Bookworm (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'almalinux-9',
     name: 'AlmaLinux',
-    version: '9.x (Proposed)',
+    version: '9.x (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'rocky-linux-9',
     name: 'Rocky Linux',
-    version: '9.x (Proposed)',
+    version: '9.x (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'centos-stream-9',
     name: 'CentOS Stream',
-    version: '9 Stream (Proposed)',
+    version: '9 Stream (Sample)',
     family: OsFamily.LINUX,
     architecture: 'x86_64',
     requiresLicense: false,
+    priceModifierPaise: 0,
     isActive: true,
   },
   {
     slug: 'windows-server-2022',
     name: 'Windows Server',
-    version: '2022 (Confirmation Required)',
+    version: '2022 (License Confirmation Required)',
     family: OsFamily.WINDOWS,
     architecture: 'x86_64',
     requiresLicense: true,
+    priceModifierPaise: 0,
     isActive: true,
   },
 ];
@@ -124,6 +137,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 1000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Full Root SSH Access', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: false,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 1,
     monthlyPricePaise: 49900,
     osSlugs: LINUX_OS_SLUGS,
@@ -140,6 +157,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 2000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Full Root SSH Access', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: true,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 2,
     monthlyPricePaise: 99900,
     osSlugs: LINUX_OS_SLUGS,
@@ -156,6 +177,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 4000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Full Root SSH Access', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: false,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 3,
     monthlyPricePaise: 189900,
     osSlugs: LINUX_OS_SLUGS,
@@ -172,6 +197,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 6000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Full Root SSH Access', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: false,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 4,
     monthlyPricePaise: 349900,
     osSlugs: LINUX_OS_SLUGS,
@@ -188,6 +217,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 2000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Remote Desktop (RDP)', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: false,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 5,
     monthlyPricePaise: 129900,
     osSlugs: WINDOWS_OS_SLUGS,
@@ -204,6 +237,10 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 4000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Remote Desktop (RDP)', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: true,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 6,
     monthlyPricePaise: 239900,
     osSlugs: WINDOWS_OS_SLUGS,
@@ -220,10 +257,22 @@ const SAMPLE_PLANS: SeedPlanInput[] = [
     storageType: StorageType.NVME,
     bandwidthLimitGB: 6000,
     networkSpeedMbps: 1000,
+    ipv4Count: 1,
+    features: ['Remote Desktop (RDP)', '1 Dedicated IPv4', 'NVMe SSD Storage', 'Manual Provisioning'],
+    isFeatured: false,
+    availabilityStatus: PlanAvailabilityStatus.AVAILABLE,
     displayOrder: 7,
     monthlyPricePaise: 429900,
     osSlugs: WINDOWS_OS_SLUGS,
   },
+];
+
+// Explicit non-discounted cycle multipliers (do not assume automatic multi-month discounts).
+const CYCLE_MONTHS: ReadonlyArray<{ cycle: BillingCycle; months: number }> = [
+  { cycle: BillingCycle.MONTHLY, months: 1 },
+  { cycle: BillingCycle.QUARTERLY, months: 3 },
+  { cycle: BillingCycle.HALF_YEARLY, months: 6 },
+  { cycle: BillingCycle.YEARLY, months: 12 },
 ];
 
 async function main(): Promise<void> {
@@ -251,6 +300,7 @@ async function main(): Promise<void> {
           family: os.family,
           architecture: os.architecture,
           requiresLicense: os.requiresLicense,
+          priceModifierPaise: os.priceModifierPaise,
           isActive: os.isActive,
         },
         create: os,
@@ -271,6 +321,10 @@ async function main(): Promise<void> {
           storageType: planInput.storageType,
           bandwidthLimitGB: planInput.bandwidthLimitGB,
           networkSpeedMbps: planInput.networkSpeedMbps,
+          ipv4Count: planInput.ipv4Count,
+          features: planInput.features,
+          isFeatured: planInput.isFeatured,
+          availabilityStatus: planInput.availabilityStatus,
           displayOrder: planInput.displayOrder,
           isActive: true,
         },
@@ -285,31 +339,39 @@ async function main(): Promise<void> {
           storageType: planInput.storageType,
           bandwidthLimitGB: planInput.bandwidthLimitGB,
           networkSpeedMbps: planInput.networkSpeedMbps,
+          ipv4Count: planInput.ipv4Count,
+          features: planInput.features,
+          isFeatured: planInput.isFeatured,
+          availabilityStatus: planInput.availabilityStatus,
           displayOrder: planInput.displayOrder,
           isActive: true,
         },
       });
 
-      await prisma.planPrice.upsert({
-        where: {
-          planId_billingCycle_currency: {
-            planId: plan.id,
-            billingCycle: BillingCycle.MONTHLY,
-            currency: 'INR',
+      for (const { cycle, months } of CYCLE_MONTHS) {
+        await prisma.planPrice.upsert({
+          where: {
+            planId_billingCycle_currency: {
+              planId: plan.id,
+              billingCycle: cycle,
+              currency: 'INR',
+            },
           },
-        },
-        update: {
-          amountPaise: planInput.monthlyPricePaise,
-          isActive: true,
-        },
-        create: {
-          planId: plan.id,
-          billingCycle: BillingCycle.MONTHLY,
-          amountPaise: planInput.monthlyPricePaise,
-          currency: 'INR',
-          isActive: true,
-        },
-      });
+          update: {
+            amountPaise: planInput.monthlyPricePaise * months,
+            discountPaise: 0,
+            isActive: true,
+          },
+          create: {
+            planId: plan.id,
+            billingCycle: cycle,
+            amountPaise: planInput.monthlyPricePaise * months,
+            discountPaise: 0,
+            currency: 'INR',
+            isActive: true,
+          },
+        });
+      }
 
       for (const osSlug of planInput.osSlugs) {
         const osId = osMap.get(osSlug);
@@ -332,7 +394,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `Seeded ${PROPOSED_OPERATING_SYSTEMS.length} operating systems and ${SAMPLE_PLANS.length} sample VPS plans idempotently.`,
+      `Seeded ${PROPOSED_OPERATING_SYSTEMS.length} operating systems and ${SAMPLE_PLANS.length} sample VPS plans across ${CYCLE_MONTHS.length} billing cycles idempotently.`,
     );
   } finally {
     await prisma.$disconnect();

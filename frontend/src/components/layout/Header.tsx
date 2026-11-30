@@ -2,20 +2,45 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LayoutDashboard, LogOut, Menu, User } from "lucide-react";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { buttonClasses } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { useToast } from "@/components/ui/Toast";
 import { siteConfig } from "@/config/site";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/utils/cn";
 
 /**
- * Sticky responsive site header with temporary text wordmark and accessible navigation.
+ * Sticky responsive site header with temporary text wordmark and auth-aware navigation.
+ * Never exposes admin links to public visitors or customers.
  */
 export function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isLoading, logout } = useAuth();
+  const { addToast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const isCustomerAuthenticated = !isLoading && user?.role === "CUSTOMER";
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      addToast({
+        variant: "info",
+        title: "Signed out",
+        description: "Your session has been revoked.",
+      });
+      router.push("/");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-default)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
@@ -55,18 +80,48 @@ export function Header() {
           </nav>
 
           <div className="hidden lg:flex lg:items-center lg:gap-2.5">
-            <Link
-              href={siteConfig.authNav.login.href}
-              className={buttonClasses({ variant: "ghost", size: "sm" })}
-            >
-              {siteConfig.authNav.login.label}
-            </Link>
-            <Link
-              href={siteConfig.authNav.register.href}
-              className={buttonClasses({ variant: "highlight", size: "sm" })}
-            >
-              {siteConfig.authNav.register.label}
-            </Link>
+            {isCustomerAuthenticated ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  className={buttonClasses({ variant: "ghost", size: "sm" })}
+                >
+                  <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                  <span>Dashboard</span>
+                </Link>
+                <Link
+                  href="/dashboard/profile"
+                  className={buttonClasses({ variant: "outline", size: "sm" })}
+                >
+                  <User className="h-4 w-4" aria-hidden="true" />
+                  <span>Profile</span>
+                </Link>
+                <Button
+                  variant="highlight"
+                  size="sm"
+                  isLoading={loggingOut}
+                  onClick={handleLogout}
+                  leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+                >
+                  Logout
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href={siteConfig.authNav.login.href}
+                  className={buttonClasses({ variant: "ghost", size: "sm" })}
+                >
+                  {siteConfig.authNav.login.label}
+                </Link>
+                <Link
+                  href={siteConfig.authNav.register.href}
+                  className={buttonClasses({ variant: "highlight", size: "sm" })}
+                >
+                  {siteConfig.authNav.register.label}
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -85,6 +140,9 @@ export function Header() {
         isOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
         pathname={pathname}
+        isCustomerAuthenticated={isCustomerAuthenticated}
+        onLogout={handleLogout}
+        loggingOut={loggingOut}
       />
     </header>
   );

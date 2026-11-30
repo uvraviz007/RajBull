@@ -31,7 +31,15 @@ enum StorageType {
 enum BillingCycle {
   MONTHLY
   QUARTERLY
+  HALF_YEARLY
   YEARLY
+}
+
+enum PlanAvailabilityStatus {
+  AVAILABLE
+  LIMITED
+  OUT_OF_STOCK
+  COMING_SOON
 }
 
 enum OsFamily {
@@ -43,6 +51,8 @@ enum OrderStatus {
   PENDING_PAYMENT
   PAID
   AWAITING_PROVISIONING
+  PROVISIONING
+  ACTIVE
   FULFILLED
   CANCELLED
   FAILED
@@ -113,6 +123,12 @@ enum InvoiceStatus {
   REFUNDED
 }
 
+enum MfaChallengePurpose {
+  LOGIN_CHALLENGE
+  ENROLLMENT
+  REAUTH
+}
+
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   fullName        String
@@ -129,6 +145,9 @@ model User {
   sessions                Session[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
+  mfa                     UserMfa?
+  mfaRecoveryCodes        MfaRecoveryCode[]
+  mfaChallenges           MfaChallenge[]
   orders                  Order[]
   subscriptions           Subscription[]
   servers                 Server[]
@@ -141,19 +160,69 @@ model User {
 }
 
 model Session {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @db.Uuid
-  tokenHash  String    @unique
-  expiresAt  DateTime  @db.Timestamptz(6)
-  revokedAt  DateTime? @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
-  lastUsedAt DateTime? @db.Timestamptz(6)
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique
+  mfaVerified Boolean   @default(false)
+  expiresAt   DateTime  @db.Timestamptz(6)
+  revokedAt   DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  lastAuthAt  DateTime  @default(now()) @db.Timestamptz(6)
+  lastUsedAt  DateTime  @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+model UserMfa {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @unique @db.Uuid
+  encryptedSecret      String
+  encryptionNonce      String
+  authenticationTag    String
+  encryptionKeyVersion Int       @default(1)
+  isEnabled            Boolean   @default(false)
+  enrolledAt           DateTime? @db.Timestamptz(6)
+  lastAcceptedTimeStep BigInt?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_mfa")
+}
+
+model MfaRecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+  @@map("mfa_recovery_codes")
+}
+
+model MfaChallenge {
+  id             String              @id @default(uuid()) @db.Uuid
+  userId         String              @db.Uuid
+  tokenHash      String              @unique
+  purpose        MfaChallengePurpose
+  failedAttempts Int                 @default(0)
+  expiresAt      DateTime            @db.Timestamptz(6)
+  consumedAt     DateTime?           @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+  @@map("mfa_challenges")
 }
 
 model PasswordResetToken {
@@ -187,40 +256,45 @@ model EmailVerificationToken {
 }
 
 model Plan {
-  id               String      @id @default(uuid()) @db.Uuid
-  name             String
-  slug             String      @unique
-  description      String?
-  productType      ProductType
-  cpuCores         Int
-  ramMB            Int
-  storageGB        Int
-  storageType      StorageType
-  bandwidthLimitGB Int
-  networkSpeedMbps Int
-  isActive         Boolean     @default(true)
-  displayOrder     Int         @default(0)
-  createdAt        DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime    @updatedAt @db.Timestamptz(6)
+  id                 String                 @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String                 @unique
+  description        String?
+  productType        ProductType
+  cpuCores           Int
+  ramMB              Int
+  storageGB          Int
+  storageType        StorageType
+  bandwidthLimitGB   Int
+  networkSpeedMbps   Int
+  ipv4Count          Int                    @default(1)
+  features           String[]               @default([])
+  isActive           Boolean                @default(true)
+  isFeatured         Boolean                @default(false)
+  availabilityStatus PlanAvailabilityStatus @default(AVAILABLE)
+  displayOrder       Int                    @default(0)
+  createdAt          DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime               @updatedAt @db.Timestamptz(6)
 
   prices           PlanPrice[]
   operatingSystems PlanOperatingSystem[]
   orderItems       OrderItem[]
   subscriptions    Subscription[]
 
-  @@index([productType, isActive, displayOrder])
+  @@index([productType, isActive, isFeatured, availabilityStatus, displayOrder])
   @@map("plans")
 }
 
 model PlanPrice {
-  id           String       @id @default(uuid()) @db.Uuid
-  planId       String       @db.Uuid
-  billingCycle BillingCycle
-  amountPaise  Int
-  currency     String       @default("INR") @db.VarChar(3)
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
+  id            String       @id @default(uuid()) @db.Uuid
+  planId        String       @db.Uuid
+  billingCycle  BillingCycle
+  amountPaise   Int
+  discountPaise Int          @default(0)
+  currency      String       @default("INR") @db.VarChar(3)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(6)
 
   plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
 
@@ -230,16 +304,17 @@ model PlanPrice {
 }
 
 model OperatingSystem {
-  id              String   @id @default(uuid()) @db.Uuid
-  name            String
-  slug            String   @unique
-  version         String
-  family          OsFamily
-  architecture    String   @default("x86_64")
-  requiresLicense Boolean  @default(false)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+  id                 String   @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String   @unique
+  version            String
+  family             OsFamily
+  architecture       String   @default("x86_64")
+  requiresLicense    Boolean  @default(false)
+  priceModifierPaise Int      @default(0)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(6)
 
   plans      PlanOperatingSystem[]
   orderItems OrderItem[]
@@ -264,24 +339,27 @@ model PlanOperatingSystem {
 }
 
 model Order {
-  id            String      @id @default(uuid()) @db.Uuid
-  orderNumber   String      @unique
-  userId        String      @db.Uuid
-  status        OrderStatus @default(PENDING_PAYMENT)
-  subtotalPaise Int
-  taxPaise      Int         @default(0)
-  discountPaise Int         @default(0)
-  totalPaise    Int
-  currency      String      @default("INR") @db.VarChar(3)
-  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt     DateTime    @updatedAt @db.Timestamptz(6)
-  cancelledAt   DateTime?   @db.Timestamptz(6)
+  id             String      @id @default(uuid()) @db.Uuid
+  orderNumber    String      @unique
+  userId         String      @db.Uuid
+  idempotencyKey String?
+  status         OrderStatus @default(PENDING_PAYMENT)
+  subtotalPaise  Int
+  taxPaise       Int         @default(0)
+  taxRateBps     Int         @default(0)
+  discountPaise  Int         @default(0)
+  totalPaise     Int
+  currency       String      @default("INR") @db.VarChar(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
+  cancelledAt    DateTime?   @db.Timestamptz(6)
 
   user     User        @relation(fields: [userId], references: [id], onDelete: Restrict)
   items    OrderItem[]
   payments Payment[]
   invoices Invoice[]
 
+  @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@map("orders")
@@ -293,8 +371,11 @@ model OrderItem {
   planId                  String       @db.Uuid
   operatingSystemId       String       @db.Uuid
   billingCycle            BillingCycle
+  hostname                String?
   quantity                Int          @default(1)
   unitPricePaise          Int
+  osPricePaise            Int          @default(0)
+  discountPaise           Int          @default(0)
   totalPricePaise         Int
   planSnapshot            Json
   operatingSystemSnapshot Json

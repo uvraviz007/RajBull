@@ -47,4 +47,5 @@ Node.js + Express + TypeScript + Prisma ORM + PostgreSQL REST API service for th
 ## Endpoints
 
 - `GET /api/health` — Service liveness check
-- `GET /api/health/ready` — PostgreSQL readiness probe (`SELECT 1`)
+- `GET /api/ready` — PostgreSQL readiness probe (`SELECT 1`)
+- `GET /api/health/ready` — Alias for PostgreSQL readiness probe (`SELECT 1`)

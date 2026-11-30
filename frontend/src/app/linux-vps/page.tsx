@@ -19,11 +19,10 @@ import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { buttonClasses } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { FeatureCard } from "@/components/ui/FeatureCard";
-import { PricingCard } from "@/components/ui/PricingCard";
+import { DynamicPlanGrid } from "@/components/pricing/DynamicPlanGrid";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getFaqsByCategory } from "@/data/faqs";
 import { getOperatingSystemsByFamily } from "@/data/operating-systems";
-import { getPlansByCategory, SAMPLE_DATA_NOTICE } from "@/data/plans";
 
 export const metadata: Metadata = {
   title: "Linux VPS Hosting",
@@ -74,7 +73,6 @@ const LINUX_FEATURES = [
 ];
 
 export default function LinuxVpsPage() {
-  const linuxPlans = getPlansByCategory("linux");
   const linuxOses = getOperatingSystemsByFamily("linux");
   const linuxFaqs = [
     ...getFaqsByCategory("linux"),
@@ -141,13 +139,19 @@ export default function LinuxVpsPage() {
             className="mx-auto mt-6 flex max-w-3xl items-start gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3 text-xs text-[var(--color-info)] sm:text-sm"
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{SAMPLE_DATA_NOTICE}</span>
+            <span>
+              Live INR pricing loaded directly from the RAJBULL VPS catalog. Select any plan to
+              choose billing cycle, Linux distribution, and place an order for manual provisioning.
+            </span>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-            {linuxPlans.map((plan) => (
-              <PricingCard key={plan.id} plan={plan} />
-            ))}
+          <div className="mt-10">
+            <DynamicPlanGrid
+              category="LINUX"
+              columnsClassName="grid gap-6 md:grid-cols-2 xl:grid-cols-4"
+              emptyTitle="No Linux VPS plans active"
+              emptyDescription="Check back soon or explore our Windows VPS plans."
+            />
           </div>
         </Container>
       </section>

@@ -8,19 +8,21 @@
 rajbull-vps/
 ├── frontend/   # Next.js (App Router) + React + TypeScript + Tailwind CSS
 ├── backend/    # Node.js + Express.js + TypeScript + Prisma 7 + PostgreSQL + Zod
-├── docs/       # Project and database architecture documentation
+├── docs/       # Architecture, security, database, and Postman documentation
 ├── .gitignore
 └── README.md
 ```
 
-- **Frontend (`frontend/`)**: Independently managed Next.js App Router application using React, TypeScript, Tailwind CSS, Lucide React, and Recharts.
-- **Backend (`backend/`)**: Independently managed Express.js REST API using TypeScript, Prisma ORM v7 (`@prisma/adapter-pg`), PostgreSQL 16, and Zod validation.
+- **Frontend (`frontend/`)**: Next.js 16 App Router application using React 19, TypeScript, Tailwind CSS v4, Lucide React, and Recharts.
+- **Backend (`backend/`)**: Express.js 5 REST API using TypeScript, Prisma ORM v7 (`@prisma/adapter-pg`), PostgreSQL 16, Argon2id, TOTP MFA (`otpauth`), Helmet, Nodemailer, and Zod.
 
 ## Implemented Phases
 
-- **Phase 1 — Project Initialization:** Decoupled `frontend/` and `backend/` applications, baseline tooling, brand color CSS variables, and verified backend `/api/health` endpoint.
-- **Phase 2 — Frontend Design System & Public Website:** Centralized design tokens (`#1D356D`, `#52366F`, `#86396E`, `#C23E73`), typography, 19 reusable accessible UI components, sticky header & footer, original SVGs, centralized sample INR catalog, 12 public routes, security headers, and non-indexing staging SEO configuration.
-- **Phase 3 — PostgreSQL Setup & Prisma Schema Design:** Local PostgreSQL 16 via Docker Compose (`127.0.0.1:5432`) with least-privilege `rajbull_migrator` & `rajbull_app` roles, separate `rajbull_vps` and `rajbull_vps_test` databases, 20-model normalized Prisma schema with PostgreSQL `CHECK` constraints, append-only `audit_logs` trigger, idempotent development seed, `GET /api/health/ready`, and [database-design.md](docs/database-design.md).
+- **Phase 1 — Project Initialization:** Decoupled `frontend/` and `backend/` applications, baseline tooling, and health-check API.
+- **Phase 2 — Frontend Design System & Public Website:** Centralized brand tokens (`#1D356D`, `#52366F`, `#86396E`, `#C23E73`), 19 reusable accessible UI components, 12 public routes, security headers, and non-indexing staging SEO configuration.
+- **Phase 3 — PostgreSQL Setup & Prisma Schema Design:** Local PostgreSQL 16 via Docker Compose (`127.0.0.1:5432`) with least-privilege roles (`rajbull_migrator` & `rajbull_app`), separate `rajbull_vps` and `rajbull_vps_test` databases, 20-model Prisma schema with PostgreSQL `CHECK` constraints, append-only `audit_logs`, idempotent seed, `GET /api/ready`, and [docs/database-design.md](docs/database-design.md).
+- **Phase 4 — Authentication & Authorization:** Database-backed 256-bit opaque sessions over `HttpOnly` cookies, Argon2id password hashing (12–128 chars), customer registration/login/email-verification/password-reset/change-password APIs, restricted `npm run create:owner` CLI with single-owner DB enforcement, Owner TOTP MFA + AES-256-GCM encrypted secrets + single-use recovery codes, context-bound CSRF protection, strict CORS & rate limiting, Mailpit SMTP integration, frontend auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/admin/login`), protected placeholder routes (`/dashboard`, `/dashboard/profile`, `/dashboard/security`, `/admin`), Vitest/Supertest integration tests, Postman collection, and docs ([authentication.md](docs/authentication.md), [security.md](docs/security.md), [postman-testing.md](docs/postman-testing.md)). Note: live manual Owner MFA Postman/browser verification remains outstanding while automated MFA integration tests pass.
+- **Phase 5 — VPS Plans & Order Management:** Database-driven VPS catalog (`Plan`, `PlanPrice`, `OperatingSystem`, `PlanOperatingSystem`) in integer paise across 4 billing cycles (`MONTHLY`, `QUARTERLY`, `HALF_YEARLY`, `YEARLY`), public catalog APIs (`GET /api/plans`, `GET /api/plans/:slug`, `GET /api/plans/:slug/operating-systems`), authenticated customer quote & idempotent order management APIs (`POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`), MFA-protected owner plan management APIs (`GET/POST /api/admin/plans`, `GET/PATCH /api/admin/plans/:id`, `PATCH /api/admin/plans/:id/status`, `GET /api/admin/operating-systems`), immutable order/OS JSON snapshots, live frontend catalog grids, `/configure/[slug]`, `/checkout`, `/orders`, `/orders/[id]`, integration tests, and Postman collection ([phase5-plans-orders.md](docs/phase5-plans-orders.md)).
 
 ## Getting Started
 
@@ -33,14 +35,21 @@ cd ../backend && npm install
 
 ### 2. Configure Environment Variables
 
-Copy the example environment files (never commit real `.env` files):
+Copy the example environment files and populate secrets locally (never commit `.env` files):
 
 ```bash
 cp frontend/.env.example frontend/.env.local
 cp backend/.env.example backend/.env
 ```
 
-### 3. Start PostgreSQL & Initialize Database (Backend)
+Generate 32-byte hex secrets for `SESSION_SECRET` and `MFA_ENCRYPTION_KEY`:
+```bash
+openssl rand -hex 32
+```
+
+> **macOS Port 5001 Note:** The backend runs on port **`5001`** (`http://localhost:5001`) because macOS Control Center (AirPlay Receiver) occupies port `5000`. Do not change the backend port back to `5000`.
+
+### 3. Start PostgreSQL & Mailpit, Migrate & Seed
 
 ```bash
 cd backend
@@ -50,26 +59,31 @@ npm run prisma:generate
 npm run prisma:seed
 ```
 
-Inspect data locally with Prisma Studio (never expose publicly):
+- Mailpit local SMTP runs on `127.0.0.1:1025`, and its web inbox is at `http://localhost:8025`.
+- Inspect PostgreSQL locally with Prisma Studio (never expose publicly): `npm run prisma:studio`.
+
+### 4. Create the Single Owner Account
+
 ```bash
-cd backend && npm run prisma:studio
+cd backend
+npm run create:owner
 ```
 
-> **macOS Port 5000 Note:** macOS AirPlay Receiver (`ControlCenter`) listens on port `5000` by default. If port `5000` is occupied locally, set `PORT=5001` in `backend/.env` and `NEXT_PUBLIC_API_URL=http://localhost:5001/api` in `frontend/.env.local`.
+Sign in at `http://localhost:3000/admin/login` to enroll TOTP MFA and save your 10 single-use recovery codes.
 
-### 4. Run Backend & Frontend
+### 5. Run Backend & Frontend
 
-Backend:
+Backend (`http://localhost:5001`):
 ```bash
 cd backend && npm run dev
 ```
 
-Frontend:
+Frontend (`http://localhost:3000`):
 ```bash
 cd frontend && npm run dev
 ```
 
-### 5. Verification Commands
+### 6. Verification Commands
 
 Backend:
 ```bash
@@ -78,6 +92,7 @@ npm run prisma:validate
 npm run typecheck
 npm run lint
 npm run build
+npm test
 ```
 
 Frontend:

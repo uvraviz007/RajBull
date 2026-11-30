@@ -1,323 +1,472 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   CreditCard,
   Info,
-  Lock,
-  ShieldAlert,
+  RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Select";
-import { getOperatingSystemsByIds } from "@/data/operating-systems";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { useAuth } from "@/context/AuthContext";
+import { formatBandwidth, formatPaiseToInr, formatRam } from "@/services/catalogService";
 import {
-  formatInr,
-  getPlanBySlug,
-  SAMPLE_DATA_NOTICE,
-  SUPPORTED_BILLING_CYCLES,
-  vpsPlans,
-} from "@/data/plans";
+  createOrder,
+  generateIdempotencyKey,
+  quoteOrder,
+} from "@/services/orderService";
+import type { ApiOrderQuote, BillingCycleCode } from "@/types/vps";
 
-/**
- * Frontend-only order review interface.
- * Totals are display-only; real payments, card collection, and pricing verification
- * remain disabled until backend Razorpay integration in a future phase.
- */
+const VALID_CYCLES: BillingCycleCode[] = ["MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"];
+
+function parseCycle(raw: string | null): BillingCycleCode {
+  if (raw && VALID_CYCLES.includes(raw.toUpperCase() as BillingCycleCode)) {
+    return raw.toUpperCase() as BillingCycleCode;
+  }
+  return "MONTHLY";
+}
+
+function parseQty(raw: string | null): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return 1;
+  return n;
+}
+
 export function CheckoutReview() {
   const searchParams = useSearchParams();
-  const requestedPlanSlug = searchParams.get("plan");
+  const router = useRouter();
+  const { user, isLoading: authLoading } = useAuth();
 
-  const resolvedPlan = getPlanBySlug(requestedPlanSlug) ?? vpsPlans[1] ?? vpsPlans[0];
-  const [selectedSlug, setSelectedSlug] = useState<string>(resolvedPlan.slug);
+  const planSlug = searchParams.get("plan")?.trim() ?? "";
+  const operatingSystemId = searchParams.get("os")?.trim() ?? "";
+  const billingCycle = parseCycle(searchParams.get("cycle"));
+  const quantity = parseQty(searchParams.get("qty"));
+  const hostname = searchParams.get("hostname")?.trim().toLowerCase() ?? "";
 
-  const activePlan = useMemo(
-    () => getPlanBySlug(selectedSlug) ?? vpsPlans[0],
-    [selectedSlug],
-  );
+  const currentCheckoutUrl = useMemo(() => {
+    const qs = searchParams.toString();
+    return `/checkout${qs ? `?${qs}` : ""}`;
+  }, [searchParams]);
 
-  const availableOses = useMemo(
-    () => getOperatingSystemsByIds(activePlan.supportedOsIds),
-    [activePlan],
-  );
+  const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
-  const [selectedOsId, setSelectedOsId] = useState<string>(
-    availableOses[0]?.id ?? "ubuntu",
-  );
+  const [quote, setQuote] = useState<ApiOrderQuote | null>(null);
+  const [loadingQuote, setLoadingQuote] = useState(true);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
-  const validOsId = availableOses.some((os) => os.id === selectedOsId)
-    ? selectedOsId
-    : (availableOses[0]?.id ?? "");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const selectedOs = availableOses.find((os) => os.id === validOsId);
-  const billingCycle = SUPPORTED_BILLING_CYCLES[0];
+  const hasValidParams = Boolean(planSlug && operatingSystemId);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace(`/login?next=${encodeURIComponent(currentCheckoutUrl)}`);
+    }
+  }, [authLoading, user, router, currentCheckoutUrl]);
+
+  const loadQuote = useCallback(async () => {
+    if (!hasValidParams) {
+      setLoadingQuote(false);
+      return;
+    }
+    try {
+      const serverQuote = await quoteOrder({
+        planSlug,
+        operatingSystemId,
+        billingCycle,
+        quantity,
+        hostname: hostname || undefined,
+      });
+      setQuote(serverQuote);
+      setQuoteError(null);
+    } catch (err) {
+      setQuoteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to verify order pricing with the server.",
+      );
+    } finally {
+      setLoadingQuote(false);
+    }
+  }, [hasValidParams, planSlug, operatingSystemId, billingCycle, quantity, hostname]);
+
+  useEffect(() => {
+    if (authLoading || !user || user.role !== "CUSTOMER") {
+      return;
+    }
+    if (!hasValidParams) {
+      return;
+    }
+    let active = true;
+    void quoteOrder({
+      planSlug,
+      operatingSystemId,
+      billingCycle,
+      quantity,
+      hostname: hostname || undefined,
+    })
+      .then((serverQuote) => {
+        if (!active) return;
+        setQuote(serverQuote);
+        setQuoteError(null);
+        setLoadingQuote(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setQuoteError(
+          err instanceof Error
+            ? err.message
+            : "Unable to verify order pricing with the server.",
+        );
+        setLoadingQuote(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    authLoading,
+    user,
+    hasValidParams,
+    planSlug,
+    operatingSystemId,
+    billingCycle,
+    quantity,
+    hostname,
+  ]);
+
+  const handleRetryQuote = () => {
+    setQuoteError(null);
+    setLoadingQuote(true);
+    void loadQuote();
+  };
+
+  const handlePlaceOrder = async () => {
+    if (!quote || submitting || !user?.emailVerified) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const result = await createOrder({
+        planId: quote.planId,
+        operatingSystemId: quote.operatingSystemId,
+        billingCycle: quote.billingCycle,
+        quantity: quote.quantity,
+        hostname: quote.hostname ?? undefined,
+        expectedTotalPaise: quote.totalPaise,
+        idempotencyKey: idempotencyKeyRef.current,
+      });
+      router.push(`/orders/${result.order.id}?created=1`);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Failed to place your order. Please try again.",
+      );
+      setSubmitting(false);
+    }
+  };
+
+  if (authLoading || !user) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (user.role !== "CUSTOMER") {
+    return (
+      <ErrorMessage
+        title="Customer account required"
+        message="Orders can only be placed using a verified customer account."
+        action={
+          <Link href="/pricing">
+            <Button variant="secondary" size="sm">
+              Return to Pricing
+            </Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (!hasValidParams) {
+    return (
+      <EmptyState
+        title="No VPS configuration selected"
+        description="Choose a Linux or Windows VPS plan and select an operating system before proceeding to checkout."
+        action={
+          <Link href="/pricing">
+            <Button variant="primary">Browse VPS Plans</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (loadingQuote) {
+    return (
+      <div className="grid gap-8 lg:grid-cols-3" aria-busy="true">
+        <div className="space-y-6 lg:col-span-2">
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-52 w-full" />
+        </div>
+        <Skeleton className="h-80 w-full" />
+      </div>
+    );
+  }
+
+  if (quoteError || !quote) {
+    return (
+      <ErrorMessage
+        title="Unable to verify checkout quote"
+        message={quoteError ?? "Checkout pricing could not be verified by the backend."}
+        action={
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              onClick={handleRetryQuote}
+            >
+              Retry Quote
+            </Button>
+            <Link href={`/configure/${encodeURIComponent(planSlug)}`}>
+              <Button variant="primary" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                Back to Configuration
+              </Button>
+            </Link>
+          </div>
+        }
+      />
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div
-        role="note"
-        className="flex items-start gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-xs text-[var(--color-warning)] sm:text-sm"
-      >
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>
-          <strong>Order Review Preview Only:</strong> Real payments are disabled in Phase 2.
-          Do not enter payment details. Final pricing, tax rules, and Razorpay payment
-          verification will be enforced by the backend in a later phase.
-        </span>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Configuration Column */}
-        <div className="space-y-6 lg:col-span-7">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-xl text-[var(--color-primary)]">
-                  1. Selected VPS Plan
-                </CardTitle>
-                <Badge variant={activePlan.category === "linux" ? "primary" : "secondary"}>
-                  {activePlan.category === "linux" ? "Linux VPS" : "Windows VPS"}
-                </Badge>
+    <div className="grid gap-8 lg:grid-cols-3">
+      {/* Main Order Review */}
+      <div className="space-y-6 lg:col-span-2">
+        {!user.emailVerified && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning)]"
+          >
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">Email verification required before ordering</p>
+              <p className="mt-1 text-[var(--text-secondary)]">
+                Your quote is ready, but you must verify your account email address before placing
+                an order. Check Mailpit or visit your dashboard security settings.
+              </p>
+              <div className="mt-3">
+                <Link href="/dashboard">
+                  <Button variant="secondary" size="sm">
+                    Go to Dashboard
+                  </Button>
+                </Link>
               </div>
-              <CardDescription>{SAMPLE_DATA_NOTICE}</CardDescription>
-            </CardHeader>
+            </div>
+          </div>
+        )}
 
-            <CardContent className="space-y-5">
-              <Select
-                label="VPS Plan"
-                value={activePlan.slug}
-                onChange={(e) => {
-                  const nextPlan = getPlanBySlug(e.target.value) ?? vpsPlans[0];
-                  setSelectedSlug(nextPlan.slug);
-                  setSelectedOsId(nextPlan.supportedOsIds[0] ?? "");
-                }}
-                options={vpsPlans.map((plan) => ({
-                  value: plan.slug,
-                  label: `${plan.name} — ${formatInr(plan.monthlyPriceInr)}/mo (${plan.vcpu} vCPU, ${plan.ramGb} GB RAM)`,
-                }))}
-              />
+        {/* Customer Account Card */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle>Customer Account</CardTitle>
+              <Badge variant={user.emailVerified ? "success" : "warning"} size="sm">
+                {user.emailVerified ? "Verified Email" : "Unverified Email"}
+              </Badge>
+            </div>
+            <CardDescription>Order ownership and provisioning notifications</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 text-sm">
+            <div>
+              <p className="text-xs text-[var(--text-muted)]">Account Holder</p>
+              <p className="mt-0.5 font-semibold text-[var(--text-primary)]">{user.fullName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-[var(--text-muted)]">Email Address</p>
+              <p className="mt-0.5 font-semibold text-[var(--text-primary)]">{user.email}</p>
+            </div>
+          </CardContent>
+        </Card>
 
-              <div className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Resource Specifications
-                </p>
-                <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">vCPU</dt>
-                    <dd className="font-semibold font-mono text-[var(--text-primary)]">
-                      {activePlan.vcpu} {activePlan.vcpu === 1 ? "Core" : "Cores"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">RAM</dt>
-                    <dd className="font-semibold font-mono text-[var(--text-primary)]">
-                      {activePlan.ramGb} GB
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Storage</dt>
-                    <dd className="font-semibold font-mono text-[var(--text-primary)]">
-                      {activePlan.storageGb} GB {activePlan.storageType}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Bandwidth</dt>
-                    <dd className="font-semibold font-mono text-[var(--text-primary)]">
-                      {activePlan.bandwidthTb} TB
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Network Speed</dt>
-                    <dd className="font-semibold font-mono text-[var(--text-primary)]">
-                      {activePlan.networkSpeed}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Provisioning</dt>
-                    <dd className="font-semibold text-[var(--color-accent)]">
-                      Manual
-                    </dd>
-                  </div>
-                </dl>
+        {/* Server Specifications Summary */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>{quote.planName}</CardTitle>
+                <CardDescription>
+                  Server-verified specifications &amp; operating system
+                </CardDescription>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-xl text-[var(--color-primary)]">
-                2. Operating System &amp; Billing Cycle
-              </CardTitle>
-              <CardDescription>
-                Choose a candidate operating system option for this plan.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              <Select
-                label="Operating System"
-                value={validOsId}
-                onChange={(e) => setSelectedOsId(e.target.value)}
-                options={availableOses.map((os) => ({
-                  value: os.id,
-                  label: `${os.name} (${os.status})`,
-                }))}
-                hint={selectedOs?.note}
-              />
-
-              <Select
-                label="Billing Cycle"
-                value={billingCycle.id}
-                disabled
-                options={[
-                  {
-                    value: billingCycle.id,
-                    label: billingCycle.label,
-                  },
-                ]}
-                hint={billingCycle.description}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-xl text-[var(--color-primary)]">
-                  3. Payment Method (Future Integration)
-                </CardTitle>
-                <Badge variant="neutral">Disabled</Badge>
+              <Badge variant={quote.productType === "LINUX" ? "primary" : "secondary"}>
+                {quote.productType === "LINUX" ? "Linux VPS" : "Windows VPS"}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">Compute &amp; Memory</dt>
+                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                  {quote.hardwareSpecs.cpuCores} vCPU • {formatRam(quote.hardwareSpecs.ramMB)} RAM
+                </dd>
               </div>
-              <CardDescription>
-                Razorpay checkout will be integrated securely in a future phase.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-4">
-                <CreditCard
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-primary)]"
-                  aria-hidden="true"
-                />
-                <div className="text-sm">
-                  <p className="font-semibold text-[var(--text-primary)]">
-                    Razorpay (INR Checkout)
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    No card fields are collected here. Payment initiation and signature
-                    verification will be handled server-side once Razorpay is integrated.
-                  </p>
-                </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">Storage &amp; Bandwidth</dt>
+                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                  {quote.hardwareSpecs.storageGB} GB {quote.hardwareSpecs.storageType} •{" "}
+                  {formatBandwidth(quote.hardwareSpecs.bandwidthLimitGB)}
+                </dd>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">Operating System</dt>
+                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                  {quote.operatingSystemName} {quote.operatingSystemVersion}
+                </dd>
+              </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <dt className="text-xs text-[var(--text-muted)]">Network &amp; Quantity</dt>
+                <dd className="mt-1 font-semibold text-[var(--text-primary)]">
+                  {quote.hardwareSpecs.ipv4Count} IPv4 ({quote.hardwareSpecs.networkSpeedMbps} Mbps) • Qty{" "}
+                  {quote.quantity}
+                </dd>
+              </div>
+            </dl>
 
-        {/* Order Summary Column */}
-        <div className="lg:col-span-5">
-          <Card variant="brand" className="sticky top-24">
-            <CardHeader>
-              <CardTitle className="text-xl text-[var(--color-primary)]">
-                Order Summary
-              </CardTitle>
-              <CardDescription>
-                Display-only calculation from sample catalog values.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-              <dl className="space-y-3 border-b border-[var(--border-default)] pb-4 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Plan</dt>
-                  <dd className="font-semibold text-[var(--text-primary)]">
-                    {activePlan.name}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Operating System</dt>
-                  <dd className="font-semibold text-[var(--text-primary)]">
-                    {selectedOs?.name ?? "—"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Billing Cycle</dt>
-                  <dd className="font-semibold text-[var(--text-primary)]">
-                    {billingCycle.label}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Provisioning</dt>
-                  <dd className="font-semibold text-[var(--color-accent)]">
-                    Manual by Admin
-                  </dd>
-                </div>
-              </dl>
-
-              <dl className="space-y-2.5 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Sample Plan Subtotal</dt>
-                  <dd className="font-mono font-semibold text-[var(--text-primary)]">
-                    {formatInr(activePlan.monthlyPriceInr)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-muted)]">Taxes / GST</dt>
-                  <dd className="text-xs text-[var(--text-muted)]">
-                    Calculated on backend at checkout phase
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-default)] pt-3">
-                  <dt className="text-base font-bold text-[var(--color-primary)]">
-                    Display Total Payable
-                  </dt>
-                  <dd className="text-2xl font-extrabold text-[var(--text-primary)]">
-                    {formatInr(activePlan.monthlyPriceInr)}
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="flex items-start gap-2 rounded-[var(--radius-md)] bg-[var(--color-info-bg)] p-3 text-xs text-[var(--color-info)]">
-                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Display totals are illustrative only and are never trusted for payment
-                  processing without backend verification.
+            {quote.hostname && (
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] px-3.5 py-2.5">
+                <span className="text-xs text-[var(--text-muted)]">Requested Hostname: </span>
+                <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                  {quote.hostname}
                 </span>
               </div>
+            )}
 
-              <Button
-                variant="highlight"
-                size="lg"
-                fullWidth
-                disabled
-                leftIcon={<Lock className="h-4 w-4" aria-hidden="true" />}
-              >
-                Payment Disabled (Phase 2 Preview)
-              </Button>
-
-              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
-                <span>
-                  Razorpay order creation and authentication will unlock this action in
-                  later phases.
-                </span>
-              </div>
-
+            <div className="flex items-center justify-between pt-2">
               <Link
-                href="/pricing"
-                className={buttonClasses({ variant: "ghost", size: "sm", fullWidth: true })}
+                href={`/configure/${encodeURIComponent(quote.planSlug)}?cycle=${quote.billingCycle}`}
+                className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Back to All Plans</span>
+                Modify Configuration
               </Link>
-            </CardContent>
-          </Card>
+              <span className="text-xs text-[var(--text-muted)]">
+                Billing Cycle: {quote.billingCycleLabel}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Payment Integration Notice */}
+        <div
+          role="note"
+          className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info)]"
+        >
+          <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">Payment &amp; Provisioning Notice</p>
+            <p className="mt-1 text-[var(--text-secondary)]">
+              Placing this order saves your validated INR order with status{" "}
+              <strong>PENDING_PAYMENT</strong>. Online Razorpay payment collection will be
+              enabled in Phase 6, followed by manual VPS provisioning by the RAJBULL operations
+              team.
+            </p>
+          </div>
         </div>
       </div>
+
+      {/* Authoritative Checkout Totals */}
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <Card>
+          <CardHeader>
+            <CardTitle>Order Total</CardTitle>
+            <CardDescription>Server-computed INR breakdown</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-[var(--text-muted)]">
+                  Base Plan ({quote.billingCycleLabel} × {quote.quantity})
+                </dt>
+                <dd className="font-medium text-[var(--text-primary)]">
+                  {formatPaiseToInr(quote.unitBasePaise * quote.quantity)}
+                </dd>
+              </div>
+              {quote.unitOsModifierPaise > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-[var(--text-muted)]">OS License Modifier</dt>
+                  <dd className="font-medium text-[var(--text-primary)]">
+                    {formatPaiseToInr(quote.unitOsModifierPaise * quote.quantity)}
+                  </dd>
+                </div>
+              )}
+              {quote.discountPaise > 0 && (
+                <div className="flex justify-between text-[var(--color-success)]">
+                  <dt>Discount</dt>
+                  <dd className="font-medium">-{formatPaiseToInr(quote.discountPaise)}</dd>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <dt className="text-[var(--text-muted)]">
+                  Tax ({(quote.taxRateBps / 100).toFixed(quote.taxRateBps % 100 === 0 ? 0 : 2)}%)
+                </dt>
+                <dd className="font-medium text-[var(--text-primary)]">
+                  {formatPaiseToInr(quote.taxPaise)}
+                </dd>
+              </div>
+
+              <div className="flex items-baseline justify-between border-t border-[var(--border-default)] pt-3">
+                <dt className="font-semibold text-[var(--text-primary)]">Total Payable</dt>
+                <dd className="text-2xl font-bold text-[var(--color-primary)]">
+                  {formatPaiseToInr(quote.totalPaise)}
+                </dd>
+              </div>
+            </dl>
+
+            {submitError && (
+              <ErrorMessage title="Order creation failed" message={submitError} />
+            )}
+
+            <Button
+              variant="highlight"
+              fullWidth
+              size="lg"
+              isLoading={submitting}
+              disabled={!user.emailVerified || submitting}
+              leftIcon={<CreditCard className="h-4 w-4" />}
+              onClick={handlePlaceOrder}
+            >
+              Place Order (Payment Pending)
+            </Button>
+
+            <ul className="space-y-1.5 pt-2 text-xs text-[var(--text-muted)]">
+              <li className="flex items-center gap-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-primary)]" />
+                CSRF &amp; idempotency protected checkout
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-success)]" />
+                Authoritative INR totals locked at order creation
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+      </aside>
     </div>
   );
 }

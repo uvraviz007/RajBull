@@ -3,15 +3,21 @@
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Info, UserPlus } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { CheckCircle2, Eye, EyeOff, UserPlus } from "lucide-react";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { apiClient, ApiClientError } from "@/lib/apiClient";
 import { cn } from "@/utils/cn";
-import { evaluatePasswordStrength, isValidEmail } from "@/utils/validation";
+import {
+  evaluatePasswordStrength,
+  isValidEmail,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from "@/utils/validation";
 
 const STRENGTH_BAR_COLORS = [
   "bg-[var(--bg-muted)]",
@@ -22,9 +28,8 @@ const STRENGTH_BAR_COLORS = [
 ];
 
 /**
- * Phase 2 Registration UI:
- * Demonstrates form validation, password strength indicator, and terms acceptance.
- * Does NOT create accounts, fake success, or persist credentials in browser storage.
+ * Customer Registration Form connected to POST /api/auth/register.
+ * Enforces 12-128 character password policy and displays email verification instructions.
  */
 export function RegisterForm() {
   const { addToast } = useToast();
@@ -36,8 +41,9 @@ export function RegisterForm() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isChecking, setIsChecking] = useState(false);
-  const [formBannerError, setFormBannerError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
@@ -49,9 +55,9 @@ export function RegisterForm() {
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setFormBannerError(null);
+    setFormError(null);
 
     const nextErrors: typeof fieldErrors = {};
 
@@ -64,10 +70,11 @@ export function RegisterForm() {
       nextErrors.email = "Enter a valid email address.";
     }
     if (!strength.checks.minLength) {
-      nextErrors.password = "Password must be at least 8 characters long.";
-    } else if (strength.score < 2) {
-      nextErrors.password =
-        "Use a stronger password combining uppercase, lowercase, numbers, or symbols.";
+      nextErrors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters long.`;
+    } else if (!strength.checks.maxLength) {
+      nextErrors.password = `Password must not exceed ${PASSWORD_MAX_LENGTH} characters.`;
+    } else if (!strength.checks.hasVariety) {
+      nextErrors.password = "Use a less predictable password or passphrase.";
     }
     if (confirmPassword !== password) {
       nextErrors.confirmPassword = "Passwords do not match.";
@@ -81,19 +88,71 @@ export function RegisterForm() {
       return;
     }
 
-    setIsChecking(true);
-    setTimeout(() => {
-      setIsChecking(false);
-      setFormBannerError(
-        "Authentication backend is not connected yet. Account registration will be enabled in Phase 4.",
+    setIsSubmitting(true);
+    try {
+      const response = await apiClient.post<{ success: boolean; message?: string }>(
+        "/auth/register",
+        {
+          fullName: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          confirmPassword,
+        },
       );
+
+      setSubmittedMessage(
+        response.message ??
+          "Registration submitted. Please check your email for verification instructions.",
+      );
+      setPassword("");
+      setConfirmPassword("");
       addToast({
-        variant: "info",
-        title: "Registration not connected yet",
-        description: "Account creation API integration is scheduled for Phase 4.",
+        variant: "success",
+        title: "Registration submitted",
+        description: "Check your email to verify your account before signing in.",
       });
-    }, 400);
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setFormError(error.message);
+      } else {
+        setFormError("Unable to submit registration right now. Please try again.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  if (submittedMessage) {
+    return (
+      <Card variant="elevated" className="mx-auto w-full max-w-lg">
+        <CardContent className="space-y-5 p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)]">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h2 className="text-2xl font-bold text-[var(--color-primary)]">
+            Check Your Email
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            {submittedMessage}
+          </p>
+          <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
+            <Link
+              href={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+              className={buttonClasses({ variant: "primary", size: "md" })}
+            >
+              Verify Email / Resend Link
+            </Link>
+            <Link
+              href="/login"
+              className={buttonClasses({ variant: "outline", size: "md" })}
+            >
+              Go to Login
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card variant="elevated" className="mx-auto w-full max-w-lg">
@@ -105,28 +164,12 @@ export function RegisterForm() {
           Create a RAJBULL VPS Account
         </CardTitle>
         <CardDescription>
-          Preview registration interface for upcoming client portal access.
+          Register a customer account. Email verification is required before sign-in.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-5">
-        <div
-          role="note"
-          className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-3 text-xs text-[var(--color-info)]"
-        >
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            <strong>Preview UI Only:</strong> Authentication is not connected yet (Phase 4).
-            Submitted values are validated for usability only and are never stored.
-          </span>
-        </div>
-
-        {formBannerError && (
-          <ErrorMessage
-            title="Registration unavailable in Phase 2"
-            message={formBannerError}
-          />
-        )}
+        {formError && <ErrorMessage title="Registration failed" message={formError} />}
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Input
@@ -159,10 +202,11 @@ export function RegisterForm() {
               type={showPassword ? "text" : "password"}
               name="password"
               autoComplete="new-password"
-              placeholder="Minimum 8 characters"
+              placeholder={`Minimum ${PASSWORD_MIN_LENGTH} characters (passphrases welcome)`}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               error={fieldErrors.password}
+              hint="Use at least 12 characters (up to 128). Longer passphrases are recommended."
               required
               rightElement={
                 <button
@@ -180,7 +224,6 @@ export function RegisterForm() {
               }
             />
 
-            {/* Password Strength Indicator */}
             <div aria-live="polite" className="space-y-1.5">
               <div className="grid grid-cols-4 gap-1.5">
                 {[1, 2, 3, 4].map((segment) => (
@@ -254,9 +297,9 @@ export function RegisterForm() {
             variant="highlight"
             size="md"
             fullWidth
-            isLoading={isChecking}
+            isLoading={isSubmitting}
           >
-            {isChecking ? "Validating form..." : "Create Account"}
+            {isSubmitting ? "Creating account..." : "Create Account"}
           </Button>
         </form>
 

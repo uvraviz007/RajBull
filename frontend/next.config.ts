@@ -2,13 +2,28 @@ import type { NextConfig } from "next";
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
+let apiOrigin = "";
+try {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL).origin;
+  }
+} catch {
+  apiOrigin = "";
+}
+
+const connectSources = [
+  "'self'",
+  ...(apiOrigin ? [apiOrigin] : []),
+  ...(isDevelopment ? ["ws://localhost:*", "http://localhost:*", "http://127.0.0.1:*"] : []),
+].join(" ");
+
 const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'" + (isDevelopment ? " ws://localhost:* http://localhost:*" : ""),
+  `connect-src ${connectSources}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -1,0 +1,9 @@
+# Use this workspace to collaborate
+workspace:
+  id: a96b11a5-2cdc-486c-a8e9-75206a1fcbbe
+
+localResources:
+  collections:
+    - ../RAJBULL-VPS-Phase-4.postman_collection.json
+  environments:
+    - ../RAJBULL-VPS-Local.postman_environment.json

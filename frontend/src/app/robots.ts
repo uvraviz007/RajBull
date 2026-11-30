@@ -25,7 +25,16 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/checkout", "/login", "/register"],
+      disallow: [
+        "/checkout",
+        "/login",
+        "/register",
+        "/verify-email",
+        "/forgot-password",
+        "/reset-password",
+        "/dashboard",
+        "/admin",
+      ],
     },
     sitemap: `${siteUrl}/sitemap.xml`,
   };

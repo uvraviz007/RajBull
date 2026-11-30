@@ -3,37 +3,38 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Info, Lock } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Eye, EyeOff, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Checkbox } from "@/components/ui/Checkbox";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { isValidEmail } from "@/utils/validation";
+import { useAuth, type AuthenticatedUser } from "@/context/AuthContext";
+import { apiClient, ApiClientError } from "@/lib/apiClient";
+import { isValidEmail, sanitizeInternalRedirect } from "@/utils/validation";
 
 /**
- * Phase 2 Login UI:
- * Demonstrates accessible form layout, client-side validation, and loading state.
- * Does NOT perform authentication, simulate login success, or store credentials in browser storage.
+ * Customer Login Form connected to POST /api/auth/login using HTTP-only session cookies
+ * and context-bound CSRF protection. No tokens or credentials are stored in browser storage.
  */
 export function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { setUser } = useAuth();
   const { addToast } = useToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [isChecking, setIsChecking] = useState(false);
-  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
-  const [formBannerError, setFormBannerError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<{ message: string; code?: string } | null>(null);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setFormBannerError(null);
+    setFormError(null);
 
     const nextErrors: { email?: string; password?: string } = {};
     if (!email.trim()) {
@@ -51,144 +52,142 @@ export function LoginForm() {
       return;
     }
 
-    setIsChecking(true);
-    setTimeout(() => {
-      setIsChecking(false);
-      setFormBannerError(
-        "Authentication backend is not connected yet. Account sign-in will be enabled in Phase 4.",
-      );
-      addToast({
-        variant: "info",
-        title: "Authentication not connected yet",
-        description: "Login API integration is scheduled for Phase 4.",
+    setIsSubmitting(true);
+    try {
+      const response = await apiClient.post<{
+        success: boolean;
+        message?: string;
+        data?: { user: AuthenticatedUser };
+      }>("/auth/login", {
+        email: email.trim().toLowerCase(),
+        password,
       });
-    }, 400);
+
+      if (response.data?.user) {
+        setUser(response.data.user);
+      }
+
+      addToast({
+        variant: "success",
+        title: "Welcome back",
+        description: "Signed in to your RAJBULL VPS account.",
+      });
+
+      const nextPath = sanitizeInternalRedirect(searchParams.get("next"), "/dashboard");
+      router.push(nextPath);
+      router.refresh();
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setFormError({ message: error.message, code: error.code });
+      } else {
+        setFormError({ message: "Unable to sign in right now. Please try again." });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <>
-      <Card variant="elevated" className="mx-auto w-full max-w-md">
-        <CardHeader>
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-            <Lock className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <CardTitle className="text-2xl text-[var(--color-primary)]">
-            Sign in to RAJBULL VPS
-          </CardTitle>
-          <CardDescription>
-            Access your hosting account once authentication is connected.
-          </CardDescription>
-        </CardHeader>
+    <Card variant="elevated" className="mx-auto w-full max-w-md">
+      <CardHeader>
+        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
+          <Lock className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <CardTitle className="text-2xl text-[var(--color-primary)]">
+          Sign in to RAJBULL VPS
+        </CardTitle>
+        <CardDescription>
+          Access your customer account with your verified email and password.
+        </CardDescription>
+      </CardHeader>
 
-        <CardContent className="space-y-5">
-          <div
-            role="note"
-            className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-3 text-xs text-[var(--color-info)]"
-          >
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              <strong>Preview UI Only:</strong> Authentication is not connected yet (Phase 4).
-              No credentials are saved or transmitted in this phase.
-            </span>
-          </div>
-
-          {formBannerError && (
-            <ErrorMessage title="Sign-in unavailable in Phase 2" message={formBannerError} />
-          )}
-
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <Input
-              label="Email address"
-              type="email"
-              name="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={fieldErrors.email}
-              required
-            />
-
-            <Input
-              label="Password"
-              type={showPassword ? "text" : "password"}
-              name="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={fieldErrors.password}
-              required
-              rightElement={
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--color-primary)] cursor-pointer"
+      <CardContent className="space-y-5">
+        {formError && (
+          <ErrorMessage
+            title="Sign-in failed"
+            message={formError.message}
+            action={
+              formError.code === "EMAIL_NOT_VERIFIED" ? (
+                <Link
+                  href={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+                  className="text-xs font-semibold text-[var(--color-primary)] underline hover:text-[var(--color-highlight)]"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              }
-            />
+                  Resend verification email
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
 
-            <div className="flex items-center justify-between gap-2">
-              <Checkbox
-                label="Remember me"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <Input
+            label="Email address"
+            type="email"
+            name="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={fieldErrors.email}
+            required
+          />
+
+          <Input
+            label="Password"
+            type={showPassword ? "text" : "password"}
+            name="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={fieldErrors.password}
+            required
+            rightElement={
               <button
                 type="button"
-                onClick={() => setForgotModalOpen(true)}
-                className="text-xs font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline cursor-pointer"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--color-primary)] cursor-pointer"
               >
-                Forgot password?
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
-            </div>
+            }
+          />
 
-            <Button
-              type="submit"
-              variant="highlight"
-              size="md"
-              fullWidth
-              isLoading={isChecking}
-            >
-              {isChecking ? "Validating form..." : "Login"}
-            </Button>
-          </form>
-
-          <p className="border-t border-[var(--border-default)] pt-4 text-center text-sm text-[var(--text-muted)]">
-            New to RAJBULL VPS?{" "}
+          <div className="flex items-center justify-end">
             <Link
-              href="/register"
-              className="font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline"
+              href="/forgot-password"
+              className="text-xs font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline"
             >
-              Create an account
+              Forgot password?
             </Link>
-          </p>
-        </CardContent>
-      </Card>
+          </div>
 
-      <Modal
-        isOpen={forgotModalOpen}
-        onClose={() => setForgotModalOpen(false)}
-        title="Password Reset Unavailable"
-        description="Account recovery requires backend email and authentication services."
-      >
-        <p className="text-sm text-[var(--text-secondary)]">
-          Password reset is not connected during Phase 2. Secure account recovery will be
-          implemented alongside backend authentication in Phase 4.
-        </p>
-        <div className="mt-5 flex justify-end">
-          <Button variant="primary" size="sm" onClick={() => setForgotModalOpen(false)}>
-            Understood
+          <Button
+            type="submit"
+            variant="highlight"
+            size="md"
+            fullWidth
+            isLoading={isSubmitting}
+          >
+            {isSubmitting ? "Signing in..." : "Login"}
           </Button>
-        </div>
-      </Modal>
-    </>
+        </form>
+
+        <p className="border-t border-[var(--border-default)] pt-4 text-center text-sm text-[var(--text-muted)]">
+          New to RAJBULL VPS?{" "}
+          <Link
+            href="/register"
+            className="font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline"
+          >
+            Create an account
+          </Link>
+        </p>
+      </CardContent>
+    </Card>
   );
 }

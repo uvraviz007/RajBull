@@ -1,24 +1,52 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { env } from './config/env.js';
+import { getAllowedOrigins } from './config/security.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import apiRouter from './routes/index.js';
 
 /**
- * Creates and configures the Express application instance.
+ * Creates and configures the Express application instance with security middleware.
  */
 export function createApp(): express.Application {
   const app = express();
 
+  if (env.TRUST_PROXY) {
+    app.set('trust proxy', 1);
+  }
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+
+  const allowedOrigins = getAllowedOrigins();
   app.use(
     cors({
-      origin: env.FRONTEND_URL,
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
     }),
   );
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: '16kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '16kb' }));
+
+  // Prevent intermediate/browser caching of authentication endpoints.
+  app.use(['/api/auth', '/api/admin/auth'], (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   app.use('/api', apiRouter);
 
