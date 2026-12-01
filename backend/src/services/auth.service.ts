@@ -613,6 +613,75 @@ export async function changeCustomerPassword(params: {
 }
 
 /**
+ * Verifies an active, non-deleted OWNER account's email and Argon2id password hash.
+ * Shared by both API owner login (Step 1) and administrative owner MFA reset.
+ */
+export async function verifyActiveOwnerCredentials(params: {
+  email: string;
+  password: string;
+  auditFailures?: boolean;
+  ipAddress?: string | null;
+}): Promise<{
+  id: string;
+  email: string;
+  mfaEnabled: boolean;
+}> {
+  const prisma = getPrismaClient();
+  const normalizedEmail = params.email.trim().toLowerCase();
+
+  const user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    include: { mfa: { select: { isEnabled: true } } },
+  });
+
+  if (!user) {
+    await verifyPasswordTimingSafe(params.password);
+    if (params.auditFailures) {
+      await recordAuditEvent({
+        actorUserId: null,
+        action: 'OWNER_LOGIN_FAILED',
+        resourceType: 'AdminAuth',
+        resourceId: 'unknown',
+        metadata: { reason: 'user_not_found' },
+        ipAddress: params.ipAddress,
+      });
+    }
+    throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+  }
+
+  const passwordValid = await verifyPassword(user.passwordHash, params.password);
+  if (
+    !passwordValid ||
+    user.role !== UserRole.OWNER ||
+    user.deletedAt !== null ||
+    user.status !== UserStatus.ACTIVE
+  ) {
+    if (params.auditFailures) {
+      await recordAuditEvent({
+        actorUserId: user.id,
+        action: 'OWNER_LOGIN_FAILED',
+        resourceType: 'User',
+        resourceId: user.id,
+        metadata: {
+          reason:
+            user.role !== UserRole.OWNER
+              ? 'non_owner_rejected'
+              : 'invalid_credentials_or_status',
+        },
+        ipAddress: params.ipAddress,
+      });
+    }
+    throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+  }
+
+  return {
+    id: user.id,
+    email: user.email,
+    mfaEnabled: Boolean(user.mfa?.isEnabled),
+  };
+}
+
+/**
  * Owner Login Step 1: Validates owner password & status, never creates a session,
  * and issues a short-lived MFA challenge (ENROLLMENT or LOGIN_CHALLENGE).
  */
@@ -626,40 +695,14 @@ export async function loginOwnerStepOne(params: {
   enrollmentRequired: boolean;
 }> {
   const prisma = getPrismaClient();
-  const normalizedEmail = params.email.trim().toLowerCase();
-
-  const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-    include: { mfa: { select: { isEnabled: true } } },
+  const user = await verifyActiveOwnerCredentials({
+    email: params.email,
+    password: params.password,
+    auditFailures: true,
+    ipAddress: params.ipAddress,
   });
 
-  if (!user) {
-    await verifyPasswordTimingSafe(params.password);
-    await recordAuditEvent({
-      actorUserId: null,
-      action: 'OWNER_LOGIN_FAILED',
-      resourceType: 'AdminAuth',
-      resourceId: 'unknown',
-      metadata: { reason: 'user_not_found' },
-      ipAddress: params.ipAddress,
-    });
-    throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
-  }
-
-  const passwordValid = await verifyPassword(user.passwordHash, params.password);
-  if (!passwordValid || user.role !== UserRole.OWNER || user.deletedAt !== null || user.status !== UserStatus.ACTIVE) {
-    await recordAuditEvent({
-      actorUserId: user.id,
-      action: 'OWNER_LOGIN_FAILED',
-      resourceType: 'User',
-      resourceId: user.id,
-      metadata: { reason: user.role !== UserRole.OWNER ? 'non_owner_rejected' : 'invalid_credentials_or_status' },
-      ipAddress: params.ipAddress,
-    });
-    throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
-  }
-
-  const enrollmentRequired = !user.mfa?.isEnabled;
+  const enrollmentRequired = !user.mfaEnabled;
   const purpose = enrollmentRequired
     ? MfaChallengePurpose.ENROLLMENT
     : MfaChallengePurpose.LOGIN_CHALLENGE;

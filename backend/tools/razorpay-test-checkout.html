@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RAJBULL VPS — Razorpay Test Mode Checkout Helper</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+      :root {
+        --primary: #1d356d;
+        --secondary: #52366f;
+        --accent: #86396e;
+        --highlight: #c23e73;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #475569;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 32px 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      .container {
+        max-width: 640px;
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      }
+
+      .banner {
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        color: #92400e;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-size: 13px;
+        margin-bottom: 20px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+        color: var(--primary);
+      }
+
+      .subtitle {
+        margin: 0 0 20px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .field {
+        margin-bottom: 14px;
+      }
+
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-family: inherit;
+      }
+
+      input:focus {
+        outline: 2px solid rgba(29, 53, 109, 0.25);
+        border-color: var(--primary);
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 140px;
+        gap: 12px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 11px 18px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        background: var(--highlight);
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      .btn:hover {
+        background: var(--accent);
+      }
+
+      .btn-secondary {
+        background: var(--primary);
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+
+      .btn-secondary:hover {
+        background: var(--secondary);
+      }
+
+      .error {
+        display: none;
+        margin-top: 14px;
+        padding: 12px;
+        border-radius: 8px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+        font-size: 13px;
+      }
+
+      .result {
+        display: none;
+        margin-top: 20px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+      }
+
+      .result-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+
+      .result-header h2 {
+        margin: 0;
+        font-size: 15px;
+        color: #065f46;
+      }
+
+      pre {
+        margin: 0;
+        padding: 14px;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 8px;
+        font-size: 13px;
+        line-height: 1.5;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <div class="banner">
+        <strong>Development Only:</strong> Temporary Razorpay Test Mode Checkout helper for Phase 6
+        backend verification. Never enter Live keys or Razorpay Key Secret here.
+      </div>
+
+      <h1>RAJBULL VPS — Razorpay Test Checkout</h1>
+      <p class="subtitle">
+        Paste values returned by <code>POST /api/payments/create-order</code>, complete test payment,
+        then paste the output into <code>POST /api/payments/verify</code>.
+      </p>
+
+      <form id="checkout-form" novalidate>
+        <div class="field">
+          <label for="key-id">Razorpay Test Key ID (<code>rzp_test_...</code>)</label>
+          <input
+            id="key-id"
+            type="text"
+            placeholder="rzp_test_..."
+            autocomplete="off"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="order-id">Razorpay Order ID (<code>order_...</code>)</label>
+          <input
+            id="order-id"
+            type="text"
+            placeholder="order_..."
+            autocomplete="off"
+            required
+          />
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="amount">Amount in Paise</label>
+            <input id="amount" type="number" min="100" step="1" value="49900" required />
+          </div>
+
+          <div class="field">
+            <label for="currency">Currency</label>
+            <input id="currency" type="text" value="INR" maxlength="3" required />
+          </div>
+        </div>
+
+        <button class="btn" type="submit">Pay Now</button>
+      </form>
+
+      <div id="error-box" class="error" role="alert"></div>
+
+      <section id="result-box" class="result" aria-live="polite">
+        <div class="result-header">
+          <h2>Test Payment Succeeded — Copy for /api/payments/verify</h2>
+          <button id="copy-btn" class="btn btn-secondary" type="button">Copy JSON</button>
+        </div>
+        <pre id="result-json"></pre>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById('checkout-form');
+      const errorBox = document.getElementById('error-box');
+      const resultBox = document.getElementById('result-box');
+      const resultJson = document.getElementById('result-json');
+      const copyBtn = document.getElementById('copy-btn');
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.style.display = 'block';
+      }
+
+      function clearFeedback() {
+        errorBox.textContent = '';
+        errorBox.style.display = 'none';
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        clearFeedback();
+        resultBox.style.display = 'none';
+
+        const keyId = document.getElementById('key-id').value.trim();
+        const orderId = document.getElementById('order-id').value.trim();
+        const amount = Number(document.getElementById('amount').value);
+        const currency = document.getElementById('currency').value.trim().toUpperCase();
+
+        if (!keyId.startsWith('rzp_test_')) {
+          showError('Enter a valid Razorpay Test Mode Key ID starting with "rzp_test_".');
+          return;
+        }
+        if (!orderId.startsWith('order_')) {
+          showError('Enter a valid Razorpay Order ID starting with "order_".');
+          return;
+        }
+        if (!Number.isInteger(amount) || amount < 100) {
+          showError('Amount must be an integer in paise (>= 100).');
+          return;
+        }
+        if (currency !== 'INR') {
+          showError('Currency must be INR.');
+          return;
+        }
+        if (typeof window.Razorpay !== 'function') {
+          showError('Razorpay Checkout SDK failed to load. Check internet connectivity.');
+          return;
+        }
+
+        const rzp = new window.Razorpay({
+          key: keyId,
+          amount,
+          currency,
+          name: 'RAJBULL VPS (Test Mode)',
+          description: 'Phase 6 Payment Verification Helper',
+          order_id: orderId,
+          handler: (response) => {
+            const payload = {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            };
+            resultJson.textContent = JSON.stringify(payload, null, 2);
+            resultBox.style.display = 'block';
+          },
+        });
+
+        rzp.on('payment.failed', (failure) => {
+          const desc =
+            failure?.error?.description ||
+            failure?.error?.reason ||
+            'Test payment failed inside Razorpay Checkout.';
+          showError(`Payment failed: ${desc}`);
+        });
+
+        rzp.open();
+      });
+
+      copyBtn.addEventListener('click', async () => {
+        if (!resultJson.textContent) return;
+        try {
+          await navigator.clipboard.writeText(resultJson.textContent);
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => {
+            copyBtn.textContent = 'Copy JSON';
+          }, 1500);
+        } catch {
+          showError('Clipboard copy was blocked; select and copy the JSON manually.');
+        }
+      });
+    </script>
+  </body>
+</html>

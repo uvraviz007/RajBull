@@ -75,6 +75,27 @@ const envSchema = z
     // Extensible tax configuration in integer basis points (e.g., 1800 = 18.00%). Defaults to 0 until tax policy is finalized.
     DEFAULT_TAX_RATE_BPS: z.coerce.number().int().min(0).max(5000).default(0),
 
+    RAZORPAY_KEY_ID: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v))
+      .refine(
+        (v) => v === undefined || /^rzp_(test|live)_[A-Za-z0-9]+$/.test(v),
+        'RAZORPAY_KEY_ID must start with rzp_test_ or rzp_live_',
+      ),
+    RAZORPAY_KEY_SECRET: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    RAZORPAY_WEBHOOK_SECRET: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    RAZORPAY_CURRENCY: z.literal('INR').default('INR'),
+
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().positive().default(1025),
     SMTP_SECURE: booleanStringSchema,
@@ -83,6 +104,25 @@ const envSchema = z
     SMTP_FROM: z.string().default('RAJBULL VPS <no-reply@localhost.localdomain>'),
   })
   .superRefine((data, ctx) => {
+    if (data.NODE_ENV !== 'production' && data.RAZORPAY_KEY_ID?.startsWith('rzp_live_')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RAZORPAY_KEY_ID'],
+        message: 'Live Razorpay keys (rzp_live_) are forbidden when NODE_ENV is not production',
+      });
+    }
+
+    if (
+      (data.RAZORPAY_KEY_ID && !data.RAZORPAY_KEY_SECRET) ||
+      (!data.RAZORPAY_KEY_ID && data.RAZORPAY_KEY_SECRET)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RAZORPAY_KEY_ID'],
+        message: 'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set together',
+      });
+    }
+
     if (data.NODE_ENV === 'production') {
       if (!data.DATABASE_URL) {
         ctx.addIssue({

@@ -43,9 +43,44 @@ Node.js + Express + TypeScript + Prisma ORM + PostgreSQL REST API service for th
 - `npm run prisma:migrate` — Run Prisma development migrations
 - `npm run prisma:seed` — Seed sample plans & proposed operating systems (dev only)
 - `npm run prisma:studio` — Open Prisma Studio locally (`http://localhost:5555`)
+- `npm run create:owner` — Create the single active owner account interactively
+- `npm run reset:owner-mfa` — Reset owner TOTP MFA & recovery codes interactively (development only)
+
+## Owner MFA Recovery Procedure
+
+### Development Environment (`NODE_ENV=development`)
+
+If the owner's authenticator secret and single-use recovery codes are unavailable during local development:
+
+1. Run the interactive CLI from an attached terminal inside `backend/`:
+   ```bash
+   cd backend
+   npm run reset:owner-mfa
+   ```
+2. Enter the owner email, hidden current owner password, and the exact confirmation phrase `RESET OWNER MFA`.
+   - CLI arguments and non-interactive piped stdin are rejected.
+   - `NODE_ENV` must be `development`.
+   - Existing encrypted TOTP secrets, unused recovery codes, active owner sessions, and pending MFA challenges are atomically purged/revoked inside a single database transaction along with an `OWNER_MFA_RESET_VIA_CLI` audit entry.
+   - Existing owner credentials, role, customer records, plans, orders, and payments are preserved.
+3. Re-enroll fresh TOTP MFA on your next sign-in via Postman (`Fetch Admin CSRF Token` -> `Owner Login Step 1` -> `Owner MFA Enrollment Start` -> `Owner MFA Enrollment Confirm`) or at `/admin/login`.
+
+### Production Environment (Controlled Procedure)
+
+`npm run reset:owner-mfa` intentionally refuses to run when `NODE_ENV` is not `development`. In production:
+1. Perform out-of-band identity verification for the business owner under change-control approval and capture a database backup/snapshot.
+2. Execute a controlled maintenance script inside the secure production environment after verifying owner credentials, removing `user_mfa` & `mfa_recovery_codes`, revoking all `sessions` & `mfa_challenges`, and writing an `AuditLog` event in one atomic `SERIALIZABLE` transaction.
+3. Require immediate fresh TOTP enrollment and verify `audit_logs` before reopening administrative access.
 
 ## Endpoints
 
 - `GET /api/health` — Service liveness check
 - `GET /api/ready` — PostgreSQL readiness probe (`SELECT 1`)
 - `GET /api/health/ready` — Alias for PostgreSQL readiness probe (`SELECT 1`)
+- `GET /api/auth/csrf`, `/api/auth/*` — Customer session authentication & CSRF
+- `GET /api/admin/auth/csrf`, `/api/admin/auth/*` — Owner login & TOTP MFA
+- `GET /api/plans`, `GET /api/plans/:slug`, `/api/orders/*`, `/api/admin/plans/*` — Phase 5 catalog & orders
+- `POST /api/payments/create-order`, `POST /api/payments/verify`, `GET /api/payments`, `GET /api/payments/:paymentId`, `GET /api/orders/:orderId/payments` — Customer Razorpay payment initiation, verification & history
+- `POST /api/webhooks/razorpay` — Raw-body HMAC-verified Razorpay webhook receiver (`payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`)
+- `GET /api/admin/payments`, `GET /api/admin/payments/:paymentId`, `GET /api/admin/payments/summary` — Owner MFA-protected payment reconciliation & analytics
+
+See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup.

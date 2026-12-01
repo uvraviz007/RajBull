@@ -7,6 +7,7 @@ import { getAllowedOrigins } from './config/security.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import apiRouter from './routes/index.js';
+import webhookRoutes from './routes/webhook.routes.js';
 
 /**
  * Creates and configures the Express application instance with security middleware.
@@ -33,11 +34,13 @@ export function createApp(): express.Application {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
     }),
   );
 
   app.use(cookieParser());
+  // Webhook routes MUST precede global express.json() so raw request body bytes remain intact for HMAC verification.
+  app.use('/api/webhooks', webhookRoutes);
   app.use(express.json({ limit: '16kb' }));
   app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 

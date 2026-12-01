@@ -1,0 +1,746 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 6: Razorpay Payment Integration",
+    "_postman_id": "f4c12a7e-8b39-4d5e-a9c4-rajbullphase601",
+    "description": "End-to-end API testing collection for Phase 6 Razorpay payment initiation, customer verification, webhook processing, owner payment analytics/inspection, and negative security tests. Uses separate customer_csrf_token and admin_csrf_token variables to preserve strict session/CSRF isolation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001/api", "type": "string" },
+    { "key": "customer_csrf_token", "value": "", "type": "string" },
+    { "key": "admin_csrf_token", "value": "", "type": "string" },
+    { "key": "customer_email", "value": "", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "plan_slug", "value": "rb-linux-developer", "type": "string" },
+    { "key": "operating_system_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "payment_id", "value": "", "type": "string" },
+    { "key": "razorpay_order_id", "value": "", "type": "string" },
+    { "key": "razorpay_payment_id", "value": "", "type": "string" },
+    { "key": "razorpay_signature", "value": "", "type": "string" },
+    { "key": "order_idempotency_key", "value": "rb-phase6-order-0001", "type": "string" },
+    { "key": "payment_idempotency_key", "value": "rb-phase6-pay-0001", "type": "string" },
+    { "key": "test_webhook_secret", "value": "", "type": "string" },
+    { "key": "webhook_event_id", "value": "evt_test_manual_0001", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Configuration and Authentication",
+      "item": [
+        {
+          "name": "Backend Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Health check OK', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Backend Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Readiness DB connected', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        },
+        {
+          "name": "Fetch Customer CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer CSRF token issued', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('customer_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/csrf" }
+        },
+        {
+          "name": "Customer Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer login succeeded', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('customer_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Fetch Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin CSRF token issued', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA challenge issued', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Enrollment Start",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('MFA enrollment setup details returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.manualEntryKey).to.be.a('string').and.not.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "url": "{{base_url}}/admin/auth/mfa/enroll/start"
+          }
+        },
+        {
+          "name": "Owner MFA Enrollment Confirm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA enrolled and session issued', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.recoveryCodes).to.be.an('array').with.lengthOf(10);",
+                  "});",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/enroll/confirm"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA authenticated', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Payment Preparation",
+      "item": [
+        {
+          "name": "List Active VPS Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Plans fetched', () => pm.response.to.have.status(200));",
+                  "const plans = pm.response.json().data && pm.response.json().data.plans;",
+                  "if (Array.isArray(plans) && plans.length > 0) {",
+                  "  pm.collectionVariables.set('plan_slug', plans[0].slug);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/plans?category=LINUX" }
+        },
+        {
+          "name": "Get Compatible Operating Systems",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Compatible OSes fetched', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data && pm.response.json().data.operatingSystems;",
+                  "if (Array.isArray(list) && list.length > 0) {",
+                  "  pm.collectionVariables.set('operating_system_id', list[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/plans/{{plan_slug}}/operating-systems"
+          }
+        },
+        {
+          "name": "Calculate Authoritative Order Quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{base_url}}/orders/quote"
+          }
+        },
+        {
+          "name": "Create Pending Payment Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Pending order ready', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "const order = pm.response.json().data && pm.response.json().data.order;",
+                  "if (order && order.id) pm.collectionVariables.set('order_id', order.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{order_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{base_url}}/orders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Customer Payment Management",
+      "item": [
+        {
+          "name": "Create Razorpay Payment Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Razorpay payment order created or reused', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "const data = pm.response.json().data;",
+                  "if (data) {",
+                  "  pm.collectionVariables.set('payment_id', data.paymentId);",
+                  "  pm.collectionVariables.set('razorpay_order_id', data.razorpayOrderId);",
+                  "  pm.test('Secret never leaked', () => pm.expect(data.keySecret).to.be.undefined);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{payment_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}"
+            },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Replay Payment Initiation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Idempotent replay returns 200 reused=true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.reused).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{payment_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}"
+            },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Verify Razorpay Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payment verification responded cleanly', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"razorpayOrderId\": \"{{razorpay_order_id}}\",\n  \"razorpayPaymentId\": \"{{razorpay_payment_id}}\",\n  \"razorpaySignature\": \"{{razorpay_signature}}\"\n}"
+            },
+            "url": "{{base_url}}/payments/verify"
+          }
+        },
+        {
+          "name": "List My Payments",
+          "request": { "method": "GET", "url": "{{base_url}}/payments?page=1&limit=20" }
+        },
+        {
+          "name": "Get Payment Details",
+          "request": { "method": "GET", "url": "{{base_url}}/payments/{{payment_id}}" }
+        },
+        {
+          "name": "Get Payments for Order",
+          "request": { "method": "GET", "url": "{{base_url}}/orders/{{order_id}}/payments" }
+        }
+      ]
+    },
+    {
+      "name": "4. Webhook Testing",
+      "item": [
+        {
+          "name": "Reject Invalid Webhook Signature",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid webhook signature rejected with 400', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Razorpay-Signature", "value": "0000000000000000000000000000000000000000000000000000000000000000" },
+              { "key": "X-Razorpay-Event-Id", "value": "evt_invalid_sig_001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"entity\":\"event\",\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_fake_001\",\"order_id\":\"{{razorpay_order_id}}\",\"amount\":149700,\"currency\":\"INR\",\"status\":\"captured\",\"captured\":true}}}}"
+            },
+            "url": "{{base_url}}/webhooks/razorpay"
+          }
+        },
+        {
+          "name": "Process Valid Signed Test Webhook",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const CryptoJS = require('crypto-js');",
+                  "const secret = pm.collectionVariables.get('test_webhook_secret');",
+                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_synthetic_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
+                  "pm.request.body.update(bodyStr);",
+                  "if (secret) {",
+                  "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
+                  "  pm.request.headers.upsert({ key: 'X-Razorpay-Signature', value: sig });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Razorpay-Event-Id", "value": "{{webhook_event_id}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/webhooks/razorpay"
+          }
+        },
+        {
+          "name": "Replay Webhook Event",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const CryptoJS = require('crypto-js');",
+                  "const secret = pm.collectionVariables.get('test_webhook_secret');",
+                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_synthetic_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
+                  "pm.request.body.update(bodyStr);",
+                  "if (secret) {",
+                  "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
+                  "  pm.request.headers.upsert({ key: 'X-Razorpay-Signature', value: sig });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Duplicate webhook acknowledged idempotently', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('duplicate');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Razorpay-Event-Id", "value": "{{webhook_event_id}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/webhooks/razorpay"
+          }
+        },
+        {
+          "name": "Handle Failed Payment Event",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const CryptoJS = require('crypto-js');",
+                  "const secret = pm.collectionVariables.get('test_webhook_secret');",
+                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.failed', payload: { payment: { entity: { id: 'pay_synthetic_fail_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'failed', captured: false, error_code: 'BAD_REQUEST_ERROR', error_description: 'Simulated test payment failure' } } } });",
+                  "pm.request.body.update(bodyStr);",
+                  "if (secret) {",
+                  "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
+                  "  pm.request.headers.upsert({ key: 'X-Razorpay-Signature', value: sig });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Razorpay-Event-Id", "value": "evt_test_fail_0001" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/webhooks/razorpay"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Owner Payment Management",
+      "item": [
+        {
+          "name": "List All Payments",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments?page=1&limit=20" }
+        },
+        {
+          "name": "Get Payment Details as Owner",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments/{{payment_id}}" }
+        },
+        {
+          "name": "Get Payment Summary",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments/summary" }
+        },
+        {
+          "name": "Filter Payments by Status",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments?status=CAPTURED" }
+        }
+      ]
+    },
+    {
+      "name": "6. Negative Security Tests",
+      "item": [
+        {
+          "name": "Reject Unauthenticated Payment Creation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Payment for Another Customer's Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"00000000-0000-4000-8000-000000000000\"\n}"
+            },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Client Amount Tampering",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"amount\": 100\n}"
+            },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Invalid Payment Signature",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"razorpayOrderId\": \"{{razorpay_order_id}}\",\n  \"razorpayPaymentId\": \"pay_invalid_0001\",\n  \"razorpaySignature\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n}"
+            },
+            "url": "{{base_url}}/payments/verify"
+          }
+        },
+        {
+          "name": "Reject Mismatched Razorpay Order ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"razorpayOrderId\": \"order_mismatched99\",\n  \"razorpayPaymentId\": \"pay_invalid_0001\",\n  \"razorpaySignature\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n}"
+            },
+            "url": "{{base_url}}/payments/verify"
+          }
+        },
+        {
+          "name": "Reject Duplicate Payment Reuse",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{order_id}}\",\n  \"razorpayOrderId\": \"{{razorpay_order_id}}\",\n  \"razorpayPaymentId\": \"{{razorpay_payment_id}}\",\n  \"razorpaySignature\": \"{{razorpay_signature}}\"\n}"
+            },
+            "url": "{{base_url}}/payments/verify"
+          }
+        },
+        {
+          "name": "Reject Payment for Cancelled Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Payment for Already Paid Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Missing CSRF Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Reject Invalid CSRF Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "invalid.csrftoken" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        {
+          "name": "Block Customer Access to Owner Payment APIs",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments" }
+        },
+        {
+          "name": "Reject Invalid Webhook Signature",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Razorpay-Signature", "value": "invalid" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"event\":\"payment.captured\"}" },
+            "url": "{{base_url}}/webhooks/razorpay"
+          }
+        }
+      ]
+    }
+  ]
+}

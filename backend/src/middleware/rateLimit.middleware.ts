@@ -193,6 +193,24 @@ export const orderCreateRateLimiter = createRateLimiter({
   message: 'Too many order requests. Please wait before placing another order.',
 });
 
+export const paymentCreateRateLimiter = createRateLimiter({
+  name: 'payment_create',
+  windowMs: FIFTEEN_MINUTES,
+  max: 20,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `user:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many payment initiation attempts. Please wait before trying again.',
+});
+
+export const paymentVerifyRateLimiter = createRateLimiter({
+  name: 'payment_verify',
+  windowMs: FIFTEEN_MINUTES,
+  max: 30,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `user:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many payment verification attempts. Please wait before trying again.',
+});
+
 /**
  * Resets in-memory rate-limit counters strictly in test environment.
  */

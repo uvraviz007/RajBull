@@ -735,4 +735,156 @@ describe('Phase 5 VPS Plans & Order Management Integration Suite', () => {
     expect(blocked.status).toBe(429);
     expect(blocked.body.code).toBe('RATE_LIMITED');
   });
+
+  it('issues context-bound admin CSRF tokens via GET /api/admin/auth/csrf and isolates customer, owner, and MFA challenge contexts', async () => {
+    const { ubuntu, linuxPlan } = await seedCatalogForTest();
+    const cust = await createAndLoginCustomer('csrf-isolation-cust@example.com', true);
+    const owner = await createAndLoginOwnerWithMfa();
+
+    const samplePlanPayload = {
+      name: 'RB Admin CSRF Plan',
+      slug: 'rb-admin-csrf-plan',
+      description: 'Created after refreshing admin CSRF token',
+      productType: 'LINUX',
+      cpuCores: 2,
+      ramMB: 4096,
+      storageGB: 50,
+      storageType: 'NVME',
+      bandwidthLimitGB: 2000,
+      networkSpeedMbps: 1000,
+      ipv4Count: 1,
+      features: ['Root Access'],
+      isActive: true,
+      isFeatured: false,
+      availabilityStatus: 'AVAILABLE',
+      displayOrder: 20,
+      prices: [
+        {
+          billingCycle: 'MONTHLY',
+          amountPaise: 129900,
+          discountPaise: 0,
+          currency: 'INR',
+          isActive: true,
+        },
+      ],
+      operatingSystemIds: [ubuntu.id],
+    };
+
+    // 1. Unauthenticated requests cannot perform owner operations
+    const unauthAdminGet = await request(app).get('/api/admin/plans');
+    expect(unauthAdminGet.status).toBe(401);
+    const unauthAdminPost = await request(app)
+      .post('/api/admin/plans')
+      .send(samplePlanPayload);
+    expect([401, 403]).toContain(unauthAdminPost.status);
+
+    // 2. Customer sessions cannot perform owner operations
+    const custAdminGet = await cust.agent.get('/api/admin/plans');
+    expect(custAdminGet.status).toBe(401);
+    const custAdminPost = await cust.agent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', cust.csrf)
+      .send(samplePlanPayload);
+    expect(custAdminPost.status).toBe(401);
+
+    // 3. Authenticated owner refreshes admin CSRF token via GET /api/admin/auth/csrf
+    const adminCsrfRes = await owner.agent.get('/api/admin/auth/csrf');
+    expect(adminCsrfRes.status).toBe(200);
+    expect(adminCsrfRes.headers['cache-control']).toContain('no-store');
+    const refreshedAdminCsrf = adminCsrfRes.body.data.csrfToken as string;
+    expect(refreshedAdminCsrf).toBeTypeOf('string');
+    expect(refreshedAdminCsrf.length).toBeGreaterThan(20);
+
+    // 4. Customer CSRF token (/api/auth/csrf) on owner agent is rejected by owner mutation endpoint
+    const anonFromCustomerEndpoint = await owner.agent.get('/api/auth/csrf');
+    expect(anonFromCustomerEndpoint.status).toBe(200);
+    const nonAdminToken = anonFromCustomerEndpoint.body.data.csrfToken as string;
+    const ownerWithNonAdminToken = await owner.agent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', nonAdminToken)
+      .send(samplePlanPayload);
+    expect(ownerWithNonAdminToken.status).toBe(403);
+    expect(ownerWithNonAdminToken.body.code).toBe('CSRF_INVALID');
+
+    const ownerWithCustomerToken = await owner.agent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', cust.csrf)
+      .send(samplePlanPayload);
+    expect(ownerWithCustomerToken.status).toBe(403);
+    expect(ownerWithCustomerToken.body.code).toBe('CSRF_INVALID');
+
+    // 5. Missing and invalid CSRF tokens are rejected on owner mutations
+    const missingCsrfRes = await owner.agent
+      .post('/api/admin/plans')
+      .send(samplePlanPayload);
+    expect(missingCsrfRes.status).toBe(403);
+    expect(missingCsrfRes.body.code).toBe('CSRF_INVALID');
+
+    const invalidCsrfRes = await owner.agent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', 'tampered.invalidtoken')
+      .send(samplePlanPayload);
+    expect(invalidCsrfRes.status).toBe(403);
+    expect(invalidCsrfRes.body.code).toBe('CSRF_INVALID');
+
+    // 6. Owner successfully creates VPS plan using the admin CSRF token from GET /api/admin/auth/csrf
+    const createSuccessRes = await owner.agent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', refreshedAdminCsrf)
+      .send(samplePlanPayload);
+    expect(createSuccessRes.status).toBe(201);
+    expect(createSuccessRes.body.data.plan.slug).toBe('rb-admin-csrf-plan');
+
+    // 7. Owner CSRF token is rejected by customer-protected mutation endpoints
+    const custWithAdminCsrf = await cust.agent.get('/api/admin/auth/csrf');
+    expect(custWithAdminCsrf.status).toBe(200);
+    const adminEndpointTokenOnCustAgent = custWithAdminCsrf.body.data.csrfToken as string;
+    const crossScopeQuote = await cust.agent
+      .post('/api/orders/quote')
+      .set('X-CSRF-Token', adminEndpointTokenOnCustAgent)
+      .send({
+        planId: linuxPlan.id,
+        operatingSystemId: ubuntu.id,
+        billingCycle: 'MONTHLY',
+      });
+    expect(crossScopeQuote.status).toBe(403);
+    expect(crossScopeQuote.body.code).toBe('CSRF_INVALID');
+
+    const crossScopeWithOwnerToken = await cust.agent
+      .post('/api/orders/quote')
+      .set('X-CSRF-Token', refreshedAdminCsrf)
+      .send({
+        planId: linuxPlan.id,
+        operatingSystemId: ubuntu.id,
+        billingCycle: 'MONTHLY',
+      });
+    expect(crossScopeWithOwnerToken.status).toBe(403);
+    expect(crossScopeWithOwnerToken.body.code).toBe('CSRF_INVALID');
+
+    // 8. Owner login challenge session can refresh CSRF via /api/admin/auth/csrf,
+    //    but MFA challenge session CANNOT authorize POST /api/admin/plans before MFA completion
+    const mfaChallengeAgent = request.agent(app);
+    const preLoginCsrfRes = await mfaChallengeAgent.get('/api/admin/auth/csrf');
+    expect(preLoginCsrfRes.status).toBe(200);
+    const step1 = await mfaChallengeAgent
+      .post('/api/admin/auth/login')
+      .set('X-CSRF-Token', preLoginCsrfRes.body.data.csrfToken as string)
+      .send({
+        email: 'owner@rajbull.in',
+        password: 'OwnerSuperSecurePassphrase!2026',
+      });
+    expect(step1.status).toBe(200);
+    expect(step1.body.data.mfaRequired).toBe(true);
+
+    const challengeCsrfRes = await mfaChallengeAgent.get('/api/admin/auth/csrf');
+    expect(challengeCsrfRes.status).toBe(200);
+    const challengeAttemptOnPlans = await mfaChallengeAgent
+      .post('/api/admin/plans')
+      .set('X-CSRF-Token', challengeCsrfRes.body.data.csrfToken as string)
+      .send({
+        ...samplePlanPayload,
+        slug: 'rb-mfa-bypass-attempt',
+      });
+    expect(challengeAttemptOnPlans.status).toBe(401);
+  });
 });

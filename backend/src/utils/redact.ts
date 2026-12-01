@@ -1,5 +1,5 @@
 const SENSITIVE_KEY_PATTERN =
-  /password|passphrase|hash|token|secret|recovery|credential|cookie|authorization|smtp|key/i;
+  /password|passphrase|hash|token|secret|recovery|credential|cookie|authorization|smtp|key|signature|card|cvv|pin|vpa|upi|account_number|bank_account/i;
 
 /**
  * Recursively redacts sensitive fields from objects before writing audit logs or diagnostics.

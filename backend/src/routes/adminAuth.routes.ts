@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { MfaChallengePurpose } from '@prisma/client';
+import { getCsrfToken } from '../controllers/auth.controller.js';
 import {
   adminChangePassword,
   adminLogin,
@@ -24,6 +25,8 @@ import {
 } from '../middleware/role.middleware.js';
 
 const adminAuthRoutes = Router();
+
+adminAuthRoutes.get('/csrf', getCsrfToken);
 
 adminAuthRoutes.post(
   '/login',

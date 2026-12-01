@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "create:owner": "tsx src/scripts/createOwner.ts",
+    "reset:owner-mfa": "tsx src/scripts/resetOwnerMfa.ts",
     "prisma:format": "prisma format",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
@@ -32,6 +33,7 @@
     "nodemailer": "^10.6.1",
     "otpauth": "^9.6.0",
     "pg": "^8.23.1",
+    "razorpay": "^2.9.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

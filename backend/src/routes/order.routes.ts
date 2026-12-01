@@ -6,6 +6,7 @@ import {
   listOrders,
   quoteOrder,
 } from '../controllers/order.controller.js';
+import { getPaymentsForOrder } from '../controllers/payment.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireCsrf } from '../middleware/csrf.middleware.js';
 import { orderCreateRateLimiter } from '../middleware/rateLimit.middleware.js';
@@ -29,6 +30,13 @@ orderRoutes.post(
 );
 
 orderRoutes.get('/', requireAuth, requireCustomer, listOrders);
+orderRoutes.get(
+  '/:orderId/payments',
+  requireAuth,
+  requireCustomer,
+  requireVerifiedEmail,
+  getPaymentsForOrder,
+);
 orderRoutes.get('/:id', requireAuth, requireCustomer, getOrderDetail);
 orderRoutes.post('/:id/cancel', requireAuth, requireCustomer, requireCsrf, cancelOrder);
 

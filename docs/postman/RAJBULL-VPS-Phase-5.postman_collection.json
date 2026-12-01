@@ -199,12 +199,42 @@
       "name": "3. Owner Plan Management (MFA Protected)",
       "item": [
         {
+          "name": "Fetch Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Admin CSRF token returned\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.csrfToken)",
+                  "        .to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set(",
+                  "        \"csrf_token\",",
+                  "        pm.response.json().data.csrfToken",
+                  "    );",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/auth/csrf"
+          }
+        },
+        {
           "name": "Owner Login Step 1",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('Owner Step 1 challenge issued', () => pm.response.to.have.status(200));",
                   "const data = pm.response.json().data;",
                   "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
                 ],
@@ -226,12 +256,51 @@
           }
         },
         {
+          "name": "Owner MFA Enrollment Start (First-Time Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "url": "{{base_url}}/admin/auth/mfa/enroll/start"
+          }
+        },
+        {
+          "name": "Owner MFA Enrollment Confirm (First-Time Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA enrolled', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/enroll/confirm"
+          }
+        },
+        {
           "name": "Owner MFA Verify",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('Owner MFA verified', () => pm.response.to.have.status(200));",
                   "const data = pm.response.json().data;",
                   "if (data && data.csrfToken) pm.collectionVariables.set('csrf_token', data.csrfToken);"
                 ],
@@ -254,6 +323,25 @@
         },
         {
           "name": "List Operating Systems (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Operating systems returned', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const list = body && body.data && body.data.operatingSystems;",
+                  "if (Array.isArray(list) && list.length > 0) {",
+                  "  const linuxOs = list.find((os) => os.family === 'LINUX' && os.isActive !== false) || list[0];",
+                  "  if (linuxOs && linuxOs.id) {",
+                  "    pm.collectionVariables.set('operating_system_id', linuxOs.id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": "{{base_url}}/admin/operating-systems"

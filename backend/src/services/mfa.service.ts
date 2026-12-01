@@ -1,8 +1,11 @@
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
 import * as OTPAuth from 'otpauth';
 import { getPrismaClient } from '../lib/prisma.js';
 import { AppError } from '../utils/AppError.js';
 import { decryptSensitiveValue, encryptSensitiveValue } from '../utils/encryption.js';
+import { sanitizeMetadata } from '../utils/redact.js';
 import { generateRecoveryCodes, hashToken, normalizeRecoveryCode } from '../utils/token.js';
+import { verifyActiveOwnerCredentials } from './auth.service.js';
 
 const TOTP_ISSUER = 'RAJBULL VPS';
 const TOTP_PERIOD_SECONDS = 30;
@@ -260,4 +263,138 @@ export async function regenerateOwnerRecoveryCodes(
   });
 
   return recoveryCodes;
+}
+
+export const OWNER_MFA_RESET_CONFIRMATION_PHRASE = 'RESET OWNER MFA';
+
+export interface OwnerMfaResetResult {
+  ownerId: string;
+  email: string;
+  mfaRecordRemoved: boolean;
+  purgedRecoveryCodes: number;
+  revokedSessions: number;
+  consumedChallenges: number;
+}
+
+/**
+ * Verifies owner credentials against PostgreSQL via the shared owner authentication
+ * helper without exposing or decrypting MFA secrets.
+ */
+export async function verifyOwnerCredentialsForMfaReset(params: {
+  email: string;
+  password: string;
+}): Promise<{ id: string; email: string }> {
+  try {
+    const owner = await verifyActiveOwnerCredentials({
+      email: params.email,
+      password: params.password,
+      auditFailures: false,
+    });
+    return { id: owner.id, email: owner.email };
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'INVALID_CREDENTIALS') {
+      throw new AppError(
+        'Owner authentication failed. Verify email and password.',
+        401,
+        'INVALID_CREDENTIALS',
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Atomically resets an owner's MFA enrollment, recovery codes, active sessions, and
+ * outstanding MFA challenges inside one database transaction, persisting the audit log
+ * within the same transaction (rolling back all changes if audit persistence fails).
+ */
+export async function resetOwnerMfaAtomically(params: {
+  email: string;
+  password: string;
+  confirmationPhrase: string;
+  beforeAuditCommitForTest?: (tx: Prisma.TransactionClient) => Promise<void>;
+}): Promise<OwnerMfaResetResult> {
+  if (params.confirmationPhrase !== OWNER_MFA_RESET_CONFIRMATION_PHRASE) {
+    throw new AppError(
+      `Confirmation phrase mismatch. Exact phrase "${OWNER_MFA_RESET_CONFIRMATION_PHRASE}" is required.`,
+      400,
+      'CONFIRMATION_REQUIRED',
+    );
+  }
+
+  const verifiedOwner = await verifyOwnerCredentialsForMfaReset({
+    email: params.email,
+    password: params.password,
+  });
+
+  const prisma = getPrismaClient();
+  const now = new Date();
+
+  return prisma.$transaction(
+    async (tx) => {
+      // Lock the owner row for update to serialize against concurrent auth/MFA transactions.
+      await tx.$executeRaw`SELECT id FROM "users" WHERE id = ${verifiedOwner.id}::uuid FOR UPDATE`;
+
+      // Re-validate active OWNER invariants under row lock.
+      const lockedOwner = await tx.user.findUnique({
+        where: { id: verifiedOwner.id },
+        select: { id: true, email: true, role: true, status: true, deletedAt: true },
+      });
+      if (
+        !lockedOwner ||
+        lockedOwner.role !== UserRole.OWNER ||
+        lockedOwner.deletedAt !== null ||
+        lockedOwner.status !== UserStatus.ACTIVE
+      ) {
+        throw new AppError('Active owner account not found', 404, 'OWNER_NOT_FOUND');
+      }
+
+      const deletedCodes = await tx.mfaRecoveryCode.deleteMany({
+        where: { userId: lockedOwner.id },
+      });
+
+      const deletedMfa = await tx.userMfa.deleteMany({
+        where: { userId: lockedOwner.id },
+      });
+
+      const revokedSessions = await tx.session.updateMany({
+        where: { userId: lockedOwner.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      const consumedChallenges = await tx.mfaChallenge.updateMany({
+        where: { userId: lockedOwner.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+
+      if (params.beforeAuditCommitForTest) {
+        await params.beforeAuditCommitForTest(tx);
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorUserId: lockedOwner.id,
+          action: 'OWNER_MFA_RESET_VIA_CLI',
+          resourceType: 'UserMfa',
+          resourceId: lockedOwner.id,
+          sanitizedMetadata: sanitizeMetadata({
+            mfaRecordRemoved: deletedMfa.count > 0,
+            purgedRecoveryCodes: deletedCodes.count,
+            revokedSessions: revokedSessions.count,
+            consumedChallenges: consumedChallenges.count,
+          }) as Prisma.InputJsonValue,
+        },
+      });
+
+      return {
+        ownerId: lockedOwner.id,
+        email: lockedOwner.email,
+        mfaRecordRemoved: deletedMfa.count > 0,
+        purgedRecoveryCodes: deletedCodes.count,
+        revokedSessions: revokedSessions.count,
+        consumedChallenges: consumedChallenges.count,
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
 }
