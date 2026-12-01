@@ -84,3 +84,27 @@ If the owner's authenticator secret and single-use recovery codes are unavailabl
 - `GET /api/admin/payments`, `GET /api/admin/payments/:paymentId`, `GET /api/admin/payments/summary` — Owner MFA-protected payment reconciliation & analytics
 
 See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup.
+
+## Isolated Webhook Testing (Port 5002 + `rajbull_vps_test`)
+
+Synthetic Postman webhook tests run against a dedicated backend instance on **`127.0.0.1:5002`** connected exclusively to **`rajbull_vps_test`** (`TEST_DATABASE_URL`) so development data in `rajbull_vps` is never modified:
+
+1. Seed separate unpaid capture and failure fixtures in `rajbull_vps_test`:
+   ```bash
+   cd backend
+   npm run webhook:test:seed
+   ```
+2. Start the isolated webhook server on port `5002`:
+   ```bash
+   cd backend
+   npm run webhook:test:server
+   ```
+3. In Postman (`docs/postman/RAJBULL-VPS-Phase-6.postman_collection.json`):
+   - Set **Current Value** of `test_webhook_secret` to match `RAZORPAY_WEBHOOK_SECRET` in `backend/.env`.
+   - Keep `webhook_base_url = http://localhost:5002/api`, `webhook_razorpay_order_id = order_wh_cap_fixture_001`, `webhook_failed_razorpay_order_id = order_wh_fail_fixture_001`, and `webhook_amount_paise = 99900`.
+   - Run **Folder 4 -> Webhook Testing** (`Reject Invalid Webhook Signature`, `Process Valid Signed Test Webhook`, `Replay Webhook Event`, `Handle Failed Payment Event`).
+4. Clean up disposable webhook fixtures when finished:
+   ```bash
+   cd backend
+   npm run webhook:test:cleanup
+   ```

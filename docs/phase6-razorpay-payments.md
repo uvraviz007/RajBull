@@ -120,7 +120,7 @@ Migration: `backend/prisma/migrations/20261201034500_phase6_razorpay_payments/mi
 
 - **Postman Collection:** `docs/postman/RAJBULL-VPS-Phase-6.postman_collection.json`
   - Uses separate `customer_csrf_token` and `admin_csrf_token` variables so customer and owner requests never overwrite each other's CSRF context.
-  - Folder 4 tests **synthetic signed webhook tests** (requiring `test_webhook_secret` matching your local `.env`), distinct from genuine Razorpay server deliveries.
+  - Folder 4 tests **isolated synthetic signed webhook tests** against `http://localhost:5002/api/webhooks/razorpay` (`npm run webhook:test:seed` + `npm run webhook:test:server` targeting `rajbull_vps_test` only, using `webhook_base_url`, `webhook_razorpay_order_id`, `webhook_failed_razorpay_order_id`, `webhook_amount_paise`, `webhook_payment_id`, `webhook_event_id`, and `test_webhook_secret`), completely isolated from Folder 3 (`base_url = http://localhost:5001/api`) and `rajbull_vps`. Clean up afterward with `npm run webhook:test:cleanup`.
 - **Automated Tests (`cd backend && npm test`):**
   - `tests/payments.integration.test.ts` uses an explicit mocked `RazorpayGateway` against isolated `rajbull_vps_test` (zero real financial transactions).
   - Phase 4 Owner MFA manual browser/Postman verification and live Razorpay test-mode verification (requires test API credentials) remain dependent on interactive test credentials/approval.

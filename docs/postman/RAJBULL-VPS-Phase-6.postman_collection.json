@@ -17,14 +17,22 @@
     { "key": "plan_slug", "value": "rb-linux-developer", "type": "string" },
     { "key": "operating_system_id", "value": "", "type": "string" },
     { "key": "order_id", "value": "", "type": "string" },
+    { "key": "other_customer_order_id", "value": "cd7720b7-8382-49e0-bf92-10ab72cb6807", "type": "string" },
     { "key": "payment_id", "value": "", "type": "string" },
     { "key": "razorpay_order_id", "value": "", "type": "string" },
     { "key": "razorpay_payment_id", "value": "", "type": "string" },
     { "key": "razorpay_signature", "value": "", "type": "string" },
     { "key": "order_idempotency_key", "value": "rb-phase6-order-0001", "type": "string" },
     { "key": "payment_idempotency_key", "value": "rb-phase6-pay-0001", "type": "string" },
-    { "key": "test_webhook_secret", "value": "", "type": "string" },
-    { "key": "webhook_event_id", "value": "evt_test_manual_0001", "type": "string" }
+    { "key": "webhook_base_url", "value": "http://localhost:5002/api", "type": "string" },
+    { "key": "webhook_razorpay_order_id", "value": "order_wh_cap_fixture_001", "type": "string" },
+    { "key": "webhook_amount_paise", "value": "99900", "type": "string" },
+    { "key": "webhook_payment_id", "value": "pay_wh_cap_fixture_001", "type": "string" },
+    { "key": "webhook_event_id", "value": "evt_wh_cap_fixture_001", "type": "string" },
+    { "key": "webhook_failed_razorpay_order_id", "value": "order_wh_fail_fixture_001", "type": "string" },
+    { "key": "webhook_failed_payment_id", "value": "pay_wh_fail_fixture_001", "type": "string" },
+    { "key": "webhook_failed_event_id", "value": "evt_wh_fail_fixture_001", "type": "string" },
+    { "key": "test_webhook_secret", "value": "", "type": "string" }
   ],
   "item": [
     {
@@ -441,10 +449,26 @@
           "name": "Reject Invalid Webhook Signature",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const rzpOrderId = pm.collectionVariables.get('webhook_razorpay_order_id') || 'order_wh_cap_fixture_001';",
+                  "const paymentId = pm.collectionVariables.get('webhook_payment_id') || 'pay_wh_cap_fixture_001';",
+                  "const amount = Number(pm.collectionVariables.get('webhook_amount_paise') || '99900');",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: paymentId, order_id: rzpOrderId, amount, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
+                  "pm.request.body.update(bodyStr);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Invalid webhook signature rejected with 400', () => pm.response.to.have.status(400));"
+                  "pm.test('Invalid webhook signature rejected with 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_WEBHOOK_SIGNATURE');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -457,11 +481,8 @@
               { "key": "X-Razorpay-Signature", "value": "0000000000000000000000000000000000000000000000000000000000000000" },
               { "key": "X-Razorpay-Event-Id", "value": "evt_invalid_sig_001" }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"entity\":\"event\",\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_fake_001\",\"order_id\":\"{{razorpay_order_id}}\",\"amount\":149700,\"currency\":\"INR\",\"status\":\"captured\",\"captured\":true}}}}"
-            },
-            "url": "{{base_url}}/webhooks/razorpay"
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{webhook_base_url}}/webhooks/razorpay"
           }
         },
         {
@@ -473,13 +494,27 @@
                 "exec": [
                   "const CryptoJS = require('crypto-js');",
                   "const secret = pm.collectionVariables.get('test_webhook_secret');",
-                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
-                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_synthetic_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
+                  "const rzpOrderId = pm.collectionVariables.get('webhook_razorpay_order_id') || 'order_wh_cap_fixture_001';",
+                  "const paymentId = pm.collectionVariables.get('webhook_payment_id') || 'pay_wh_cap_fixture_001';",
+                  "const amount = Number(pm.collectionVariables.get('webhook_amount_paise') || '99900');",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: paymentId, order_id: rzpOrderId, amount, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
                   "pm.request.body.update(bodyStr);",
                   "if (secret) {",
                   "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
                   "  pm.request.headers.upsert({ key: 'X-Razorpay-Signature', value: sig });",
                   "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Signed synthetic webhook processed on isolated test server', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('processed');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -492,7 +527,7 @@
               { "key": "X-Razorpay-Event-Id", "value": "{{webhook_event_id}}" }
             ],
             "body": { "mode": "raw", "raw": "{}" },
-            "url": "{{base_url}}/webhooks/razorpay"
+            "url": "{{webhook_base_url}}/webhooks/razorpay"
           }
         },
         {
@@ -504,8 +539,10 @@
                 "exec": [
                   "const CryptoJS = require('crypto-js');",
                   "const secret = pm.collectionVariables.get('test_webhook_secret');",
-                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
-                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: 'pay_synthetic_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
+                  "const rzpOrderId = pm.collectionVariables.get('webhook_razorpay_order_id') || 'order_wh_cap_fixture_001';",
+                  "const paymentId = pm.collectionVariables.get('webhook_payment_id') || 'pay_wh_cap_fixture_001';",
+                  "const amount = Number(pm.collectionVariables.get('webhook_amount_paise') || '99900');",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: { id: paymentId, order_id: rzpOrderId, amount, currency: 'INR', status: 'captured', captured: true, method: 'upi' } } } });",
                   "pm.request.body.update(bodyStr);",
                   "if (secret) {",
                   "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
@@ -535,7 +572,7 @@
               { "key": "X-Razorpay-Event-Id", "value": "{{webhook_event_id}}" }
             ],
             "body": { "mode": "raw", "raw": "{}" },
-            "url": "{{base_url}}/webhooks/razorpay"
+            "url": "{{webhook_base_url}}/webhooks/razorpay"
           }
         },
         {
@@ -547,13 +584,27 @@
                 "exec": [
                   "const CryptoJS = require('crypto-js');",
                   "const secret = pm.collectionVariables.get('test_webhook_secret');",
-                  "const rzpOrderId = pm.collectionVariables.get('razorpay_order_id') || 'order_synthetic_test';",
-                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.failed', payload: { payment: { entity: { id: 'pay_synthetic_fail_001', order_id: rzpOrderId, amount: 149700, currency: 'INR', status: 'failed', captured: false, error_code: 'BAD_REQUEST_ERROR', error_description: 'Simulated test payment failure' } } } });",
+                  "const rzpOrderId = pm.collectionVariables.get('webhook_failed_razorpay_order_id') || 'order_wh_fail_fixture_001';",
+                  "const paymentId = pm.collectionVariables.get('webhook_failed_payment_id') || 'pay_wh_fail_fixture_001';",
+                  "const amount = Number(pm.collectionVariables.get('webhook_amount_paise') || '99900');",
+                  "const bodyStr = JSON.stringify({ entity: 'event', event: 'payment.failed', payload: { payment: { entity: { id: paymentId, order_id: rzpOrderId, amount, currency: 'INR', status: 'failed', captured: false, error_code: 'BAD_REQUEST_ERROR', error_description: 'Simulated test payment failure' } } } });",
                   "pm.request.body.update(bodyStr);",
                   "if (secret) {",
                   "  const sig = CryptoJS.HmacSHA256(bodyStr, secret).toString(CryptoJS.enc.Hex);",
                   "  pm.request.headers.upsert({ key: 'X-Razorpay-Signature', value: sig });",
                   "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Failed payment webhook processed on separate failure fixture', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('processed');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -563,10 +614,10 @@
             "method": "POST",
             "header": [
               { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-Razorpay-Event-Id", "value": "evt_test_fail_0001" }
+              { "key": "X-Razorpay-Event-Id", "value": "{{webhook_failed_event_id}}" }
             ],
             "body": { "mode": "raw", "raw": "{}" },
-            "url": "{{base_url}}/webhooks/razorpay"
+            "url": "{{webhook_base_url}}/webhooks/razorpay"
           }
         }
       ]
@@ -614,7 +665,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"orderId\": \"00000000-0000-4000-8000-000000000000\"\n}"
+              "raw": "{\n  \"orderId\": \"{{other_customer_order_id}}\"\n}"
             },
             "url": "{{base_url}}/payments/create-order"
           }
