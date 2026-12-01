@@ -38,5 +38,6 @@ declare module 'express-serve-static-core' {
   interface Request {
     auth?: AuthContext;
     mfaChallenge?: MfaChallengeContext;
+    requestId?: string;
   }
 }

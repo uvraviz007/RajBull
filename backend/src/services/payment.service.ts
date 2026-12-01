@@ -1218,6 +1218,8 @@ export async function listAdminPayments(params: {
   status?: PaymentStatus;
   startDate?: string;
   endDate?: string;
+  customerId?: string;
+  orderNumber?: string;
   search?: string;
   needsReconciliation?: boolean;
 }): Promise<{
@@ -1229,6 +1231,10 @@ export async function listAdminPayments(params: {
 
   const where: Prisma.PaymentWhereInput = {
     ...(params.status ? { status: params.status } : {}),
+    ...(params.customerId ? { userId: params.customerId } : {}),
+    ...(params.orderNumber
+      ? { order: { orderNumber: { contains: params.orderNumber, mode: 'insensitive' } } }
+      : {}),
     ...(params.needsReconciliation !== undefined
       ? { needsReconciliation: params.needsReconciliation }
       : {}),

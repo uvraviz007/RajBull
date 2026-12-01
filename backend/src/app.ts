@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { getAllowedOrigins } from './config/security.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
+import { attachRequestId } from './middleware/requestId.middleware.js';
 import apiRouter from './routes/index.js';
 import webhookRoutes from './routes/webhook.routes.js';
 
@@ -21,6 +22,7 @@ export function createApp(): express.Application {
 
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use(attachRequestId);
 
   const allowedOrigins = getAllowedOrigins();
   app.use(
@@ -34,7 +36,8 @@ export function createApp(): express.Application {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
     }),
   );
 
@@ -44,8 +47,8 @@ export function createApp(): express.Application {
   app.use(express.json({ limit: '16kb' }));
   app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 
-  // Prevent intermediate/browser caching of authentication endpoints.
-  app.use(['/api/auth', '/api/admin/auth'], (_req, res, next) => {
+  // Prevent intermediate/browser caching of authentication and administrative endpoints.
+  app.use(['/api/auth', '/api/admin'], (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
     next();

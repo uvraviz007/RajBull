@@ -1,0 +1,153 @@
+import { Router } from 'express';
+import {
+  getAdminCustomerAnalytics,
+  getAdminOrderAnalytics,
+  getAdminPaymentAnalytics,
+  getAdminPlanAnalytics,
+  getAdminRevenueAnalytics,
+} from '../controllers/adminAnalytics.controller.js';
+import {
+  getAdminActivityLogDetail,
+  getAdminActivityLogs,
+} from '../controllers/adminAuditLog.controller.js';
+import {
+  getAdminCustomerDetail,
+  getAdminCustomerOrders,
+  getAdminCustomerPayments,
+  getAdminCustomers,
+  getAdminCustomerServers,
+  patchAdminCustomerStatus,
+} from '../controllers/adminCustomer.controller.js';
+import { getDashboardSummary } from '../controllers/adminDashboard.controller.js';
+import {
+  getAdminInvoiceDetail,
+  getAdminInvoices,
+} from '../controllers/adminInvoice.controller.js';
+import {
+  getAdminOrderDetail,
+  getAdminOrders,
+  getAdminOrdersAwaitingProvisioning,
+  getAdminOrdersSummaryController,
+} from '../controllers/adminOrder.controller.js';
+import {
+  createAdminProviderController,
+  getAdminProviderDetail,
+  getAdminProviders,
+  patchAdminProviderStatusController,
+  updateAdminProviderController,
+} from '../controllers/adminProvider.controller.js';
+import {
+  getAdminServerDetail,
+  getAdminServers,
+  getAdminServersSummaryController,
+} from '../controllers/adminServer.controller.js';
+import {
+  getAdminSettingsController,
+  patchAdminSettingsController,
+} from '../controllers/adminSettings.controller.js';
+import { requireAuth } from '../middleware/auth.middleware.js';
+import { requireCsrf } from '../middleware/csrf.middleware.js';
+import {
+  adminMutationRateLimiter,
+  adminReadRateLimiter,
+} from '../middleware/rateLimit.middleware.js';
+import { requireMfa, requireOwner } from '../middleware/role.middleware.js';
+
+const adminPortalRoutes = Router();
+
+const adminReadGuard = [
+  requireAuth,
+  requireOwner,
+  requireMfa,
+  adminReadRateLimiter,
+];
+
+const adminMutationGuard = [
+  requireAuth,
+  requireOwner,
+  requireMfa,
+  requireCsrf,
+  adminMutationRateLimiter,
+];
+
+// 1. Admin Dashboard
+adminPortalRoutes.get('/dashboard/summary', ...adminReadGuard, getDashboardSummary);
+
+// 2. Customer Management
+adminPortalRoutes.get('/customers', ...adminReadGuard, getAdminCustomers);
+adminPortalRoutes.get('/customers/:customerId', ...adminReadGuard, getAdminCustomerDetail);
+adminPortalRoutes.get(
+  '/customers/:customerId/orders',
+  ...adminReadGuard,
+  getAdminCustomerOrders,
+);
+adminPortalRoutes.get(
+  '/customers/:customerId/payments',
+  ...adminReadGuard,
+  getAdminCustomerPayments,
+);
+adminPortalRoutes.get(
+  '/customers/:customerId/servers',
+  ...adminReadGuard,
+  getAdminCustomerServers,
+);
+adminPortalRoutes.patch(
+  '/customers/:customerId/status',
+  ...adminMutationGuard,
+  patchAdminCustomerStatus,
+);
+
+// 3. Order Management
+adminPortalRoutes.get('/orders/summary', ...adminReadGuard, getAdminOrdersSummaryController);
+adminPortalRoutes.get(
+  '/orders/awaiting-provisioning',
+  ...adminReadGuard,
+  getAdminOrdersAwaitingProvisioning,
+);
+adminPortalRoutes.get('/orders', ...adminReadGuard, getAdminOrders);
+adminPortalRoutes.get('/orders/:orderId', ...adminReadGuard, getAdminOrderDetail);
+
+// 4. VPS Inventory (Read-Only)
+adminPortalRoutes.get(
+  '/servers/summary',
+  ...adminReadGuard,
+  getAdminServersSummaryController,
+);
+adminPortalRoutes.get('/servers', ...adminReadGuard, getAdminServers);
+adminPortalRoutes.get('/servers/:serverId', ...adminReadGuard, getAdminServerDetail);
+
+// 6. Invoice Management (Read-Only; Payments already in adminPayment.routes.ts)
+adminPortalRoutes.get('/invoices', ...adminReadGuard, getAdminInvoices);
+adminPortalRoutes.get('/invoices/:invoiceId', ...adminReadGuard, getAdminInvoiceDetail);
+
+// 7. Infrastructure Provider Management
+adminPortalRoutes.get('/providers', ...adminReadGuard, getAdminProviders);
+adminPortalRoutes.get('/providers/:providerId', ...adminReadGuard, getAdminProviderDetail);
+adminPortalRoutes.post('/providers', ...adminMutationGuard, createAdminProviderController);
+adminPortalRoutes.patch(
+  '/providers/:providerId',
+  ...adminMutationGuard,
+  updateAdminProviderController,
+);
+adminPortalRoutes.patch(
+  '/providers/:providerId/status',
+  ...adminMutationGuard,
+  patchAdminProviderStatusController,
+);
+
+// 8. Business Analytics
+adminPortalRoutes.get('/analytics/revenue', ...adminReadGuard, getAdminRevenueAnalytics);
+adminPortalRoutes.get('/analytics/customers', ...adminReadGuard, getAdminCustomerAnalytics);
+adminPortalRoutes.get('/analytics/orders', ...adminReadGuard, getAdminOrderAnalytics);
+adminPortalRoutes.get('/analytics/plans', ...adminReadGuard, getAdminPlanAnalytics);
+adminPortalRoutes.get('/analytics/payments', ...adminReadGuard, getAdminPaymentAnalytics);
+
+// 9. Administrative Activity Logs
+adminPortalRoutes.get('/activity-logs', ...adminReadGuard, getAdminActivityLogs);
+adminPortalRoutes.get('/activity-logs/:logId', ...adminReadGuard, getAdminActivityLogDetail);
+
+// 10. Admin Settings
+adminPortalRoutes.get('/settings', ...adminReadGuard, getAdminSettingsController);
+adminPortalRoutes.patch('/settings', ...adminMutationGuard, patchAdminSettingsController);
+
+export default adminPortalRoutes;

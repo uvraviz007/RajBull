@@ -1,0 +1,1156 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 7: Owner Admin Portal",
+    "_postman_id": "a7b4c9e2-1d35-4670-9c3e-rajbullphase701",
+    "description": "Owner-only Admin Portal REST API collection covering Dashboard Summary, Customer Management, Order Management, Read-Only VPS Inventory, Plan Management, Payment & Invoice Management, Infrastructure Providers, Business Analytics, Administrative Activity Logs, Admin Settings, and Negative Security Tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001/api", "type": "string" },
+    { "key": "admin_csrf_token", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "owner_id", "value": "", "type": "string" },
+    { "key": "customer_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "server_id", "value": "", "type": "string" },
+    { "key": "plan_id", "value": "", "type": "string" },
+    { "key": "operating_system_id", "value": "", "type": "string" },
+    { "key": "payment_id", "value": "", "type": "string" },
+    { "key": "invoice_id", "value": "", "type": "string" },
+    { "key": "provider_id", "value": "", "type": "string" },
+    { "key": "activity_log_id", "value": "", "type": "string" },
+    { "key": "analytics_start_date", "value": "2026-11-01", "type": "string" },
+    { "key": "analytics_end_date", "value": "2026-12-31", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Configuration and Owner Authentication",
+      "item": [
+        {
+          "name": "Backend Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Health check OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Backend Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Readiness DB connected', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        },
+        {
+          "name": "Fetch Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin CSRF token issued', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA challenge issued', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Enrollment Start",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('MFA enrollment setup details returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.manualEntryKey).to.be.a('string').and.not.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "url": "{{base_url}}/admin/auth/mfa/enroll/start"
+          }
+        },
+        {
+          "name": "Owner MFA Enrollment Confirm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA enrolled and session issued', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.recoveryCodes).to.be.an('array').with.lengthOf(10);",
+                  "});",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/enroll/confirm"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA authenticated', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
+                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        },
+        {
+          "name": "Get Authenticated Owner Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner profile retrieved', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().data && pm.response.json().data.user;",
+                  "if (user && user.id) pm.collectionVariables.set('owner_id', user.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "2. Admin Dashboard",
+      "item": [
+        {
+          "name": "Get Dashboard Summary (Default 30 Days)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard summary retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const s = pm.response.json().data.summary;",
+                  "  pm.expect(s).to.have.property('totals');",
+                  "  pm.expect(s).to.have.property('periodStats');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/dashboard/summary" }
+        },
+        {
+          "name": "Get Dashboard Summary (Custom Date Range)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Dashboard filtered summary OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/dashboard/summary?startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Customer Management",
+      "item": [
+        {
+          "name": "List Customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customers listed', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data && pm.response.json().data.customers;",
+                  "if (Array.isArray(list) && list.length > 0) pm.collectionVariables.set('customer_id', list[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/customers?page=1&limit=20&sortBy=createdAt&sortOrder=desc"
+          }
+        },
+        {
+          "name": "Filter Verified Active Customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Filtered customers OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/customers?status=ACTIVE&emailVerified=true&page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get Customer Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer detail retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/customers/{{customer_id}}" }
+        },
+        {
+          "name": "List Customer Orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer orders retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/customers/{{customer_id}}/orders?page=1&limit=20" }
+        },
+        {
+          "name": "List Customer Payments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer payments retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/customers/{{customer_id}}/payments?page=1&limit=20" }
+        },
+        {
+          "name": "List Customer Servers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer servers retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/customers/{{customer_id}}/servers?page=1&limit=20" }
+        },
+        {
+          "name": "Suspend Customer Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer suspended', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.customer.status).to.eql('SUSPENDED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Postman admin suspension verification\"\n}"
+            },
+            "url": "{{base_url}}/admin/customers/{{customer_id}}/status"
+          }
+        },
+        {
+          "name": "Reactivate Customer Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer reactivated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.customer.status).to.eql('ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Postman verification complete\"\n}"
+            },
+            "url": "{{base_url}}/admin/customers/{{customer_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Order Management",
+      "item": [
+        {
+          "name": "List Orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Orders listed', () => pm.response.to.have.status(200));",
+                  "const orders = pm.response.json().data && pm.response.json().data.orders;",
+                  "if (Array.isArray(orders) && orders.length > 0) pm.collectionVariables.set('order_id', orders[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/orders?page=1&limit=20&sortBy=createdAt&sortOrder=desc"
+          }
+        },
+        {
+          "name": "Filter Orders by Product Type & Billing Cycle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Filtered orders OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/orders?productType=LINUX&billingCycle=MONTHLY&page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get Order Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Order summary retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/orders/summary" }
+        },
+        {
+          "name": "List Orders Awaiting Provisioning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Awaiting provisioning orders retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/orders/awaiting-provisioning?page=1&limit=20" }
+        },
+        {
+          "name": "Get Order Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Order detail retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/orders/{{order_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "5. VPS Inventory",
+      "item": [
+        {
+          "name": "Get VPS Inventory Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('VPS inventory summary retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers/summary" }
+        },
+        {
+          "name": "List VPS Servers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('VPS inventory listed', () => pm.response.to.have.status(200));",
+                  "const servers = pm.response.json().data && pm.response.json().data.servers;",
+                  "if (Array.isArray(servers) && servers.length > 0) pm.collectionVariables.set('server_id', servers[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers?page=1&limit=20" }
+        },
+        {
+          "name": "Get VPS Server Detail",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers/{{server_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "6. Plan Management",
+      "item": [
+        {
+          "name": "List Admin Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin plans listed', () => pm.response.to.have.status(200));",
+                  "const plans = pm.response.json().data && pm.response.json().data.plans;",
+                  "if (Array.isArray(plans) && plans.length > 0) pm.collectionVariables.set('plan_id', plans[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/plans?page=1&limit=20" }
+        },
+        {
+          "name": "List Operating Systems",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Operating systems listed', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data && pm.response.json().data.operatingSystems;",
+                  "if (Array.isArray(list) && list.length > 0) pm.collectionVariables.set('operating_system_id', list[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/operating-systems" }
+        },
+        {
+          "name": "Get Admin Plan Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Plan detail retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/plans/{{plan_id}}" }
+        },
+        {
+          "name": "Create VPS Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Plan created', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json().data && pm.response.json().data.plan;",
+                  "if (p && p.id) pm.collectionVariables.set('plan_id', p.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"RB-Linux Admin Test\",\n  \"slug\": \"rb-linux-admin-test-{{$timestamp}}\",\n  \"description\": \"Temporary admin portal verification plan\",\n  \"productType\": \"LINUX\",\n  \"cpuCores\": 2,\n  \"ramMB\": 4096,\n  \"storageGB\": 60,\n  \"storageType\": \"NVME\",\n  \"bandwidthLimitGB\": 2000,\n  \"networkSpeedMbps\": 1000,\n  \"ipv4Count\": 1,\n  \"features\": [\"IPv4 Included\", \"NVMe Storage\"],\n  \"isActive\": false,\n  \"isFeatured\": false,\n  \"availabilityStatus\": \"AVAILABLE\",\n  \"displayOrder\": 99,\n  \"prices\": [\n    {\n      \"billingCycle\": \"MONTHLY\",\n      \"amountPaise\": 79900,\n      \"discountPaise\": 0,\n      \"currency\": \"INR\",\n      \"isActive\": true\n    }\n  ],\n  \"operatingSystemIds\": [\"{{operating_system_id}}\"]\n}"
+            },
+            "url": "{{base_url}}/admin/plans"
+          }
+        },
+        {
+          "name": "Update VPS Plan Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false,\n  \"availabilityStatus\": \"OUT_OF_STOCK\"\n}"
+            },
+            "url": "{{base_url}}/admin/plans/{{plan_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Payment and Invoice Management",
+      "item": [
+        {
+          "name": "Get Payment Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Payment summary retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments/summary" }
+        },
+        {
+          "name": "List Admin Payments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin payments listed', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data && pm.response.json().data.payments;",
+                  "if (Array.isArray(list) && list.length > 0) pm.collectionVariables.set('payment_id', list[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments?page=1&limit=20" }
+        },
+        {
+          "name": "Get Admin Payment Detail",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/payments/{{payment_id}}" }
+        },
+        {
+          "name": "List Admin Invoices",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin invoices listed', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data && pm.response.json().data.invoices;",
+                  "if (Array.isArray(list) && list.length > 0) pm.collectionVariables.set('invoice_id', list[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/invoices?page=1&limit=20" }
+        },
+        {
+          "name": "Get Admin Invoice Detail",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/invoices/{{invoice_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "8. Infrastructure Provider Management",
+      "item": [
+        {
+          "name": "List Infrastructure Providers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Providers listed', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/providers?page=1&limit=20" }
+        },
+        {
+          "name": "Create Infrastructure Provider",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Provider created', () => pm.response.to.have.status(201));",
+                  "const prov = pm.response.json().data && pm.response.json().data.provider;",
+                  "if (prov && prov.id) pm.collectionVariables.set('provider_id', prov.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Upstream Node {{$timestamp}}\",\n  \"websiteUrl\": \"https://provider.example.test\",\n  \"providerType\": \"KVM_CLOUD\",\n  \"description\": \"Sample test-only provider metadata record\",\n  \"supportedProductTypes\": [\"LINUX\", \"WINDOWS\"],\n  \"availableRegions\": [\"in-bom-1\"],\n  \"contactEmail\": \"noc@provider.example.test\",\n  \"accountReference\": \"TEST-REF-01\"\n}"
+            },
+            "url": "{{base_url}}/admin/providers"
+          }
+        },
+        {
+          "name": "Get Infrastructure Provider Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Provider detail retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/providers/{{provider_id}}" }
+        },
+        {
+          "name": "Update Infrastructure Provider",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Provider updated', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"availableRegions\": [\"in-bom-1\", \"in-del-1\"],\n  \"internalNotes\": \"Updated region metadata\"\n}"
+            },
+            "url": "{{base_url}}/admin/providers/{{provider_id}}"
+          }
+        },
+        {
+          "name": "Update Infrastructure Provider Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Provider status updated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.provider.isActive).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false,\n  \"reason\": \"Deactivated after Postman verification\"\n}"
+            },
+            "url": "{{base_url}}/admin/providers/{{provider_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Business Analytics",
+      "item": [
+        {
+          "name": "Revenue Analytics (Daily)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Revenue analytics OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/revenue?granularity=daily&startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        },
+        {
+          "name": "Customer Analytics (Weekly)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer analytics OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/customers?granularity=weekly&startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        },
+        {
+          "name": "Order Analytics (Monthly)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Order analytics OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/orders?granularity=monthly&startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        },
+        {
+          "name": "Plan Popularity Analytics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Plan analytics OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/plans?startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        },
+        {
+          "name": "Payment Analytics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Payment analytics OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/payments?granularity=daily&startDate={{analytics_start_date}}&endDate={{analytics_end_date}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Administrative Activity Logs",
+      "item": [
+        {
+          "name": "List Activity Logs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Activity logs listed', () => pm.response.to.have.status(200));",
+                  "const logs = pm.response.json().data && pm.response.json().data.logs;",
+                  "if (Array.isArray(logs) && logs.length > 0) pm.collectionVariables.set('activity_log_id', logs[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/activity-logs?page=1&limit=20&sortOrder=desc"
+          }
+        },
+        {
+          "name": "Filter Activity Logs by Action",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Filtered activity logs OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/activity-logs?action=PROVIDER&page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get Activity Log Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Activity log detail retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/activity-logs/{{activity_log_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "11. Admin Settings",
+      "item": [
+        {
+          "name": "Get Admin Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Admin settings retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/settings" }
+        },
+        {
+          "name": "Update Admin Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin settings updated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.settings.defaultDisplayTimezone).to.eql('Asia/Kolkata');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessDisplayName\": \"RAJBULL VPS\",\n  \"defaultDisplayTimezone\": \"Asia/Kolkata\"\n}"
+            },
+            "url": "{{base_url}}/admin/settings"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Negative Security Tests",
+      "item": [
+        {
+          "name": "Reject Unauthenticated Admin Dashboard Access",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Unauthenticated admin access rejected', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Cookie", "value": "" }],
+            "url": "{{base_url}}/admin/dashboard/summary"
+          }
+        },
+        {
+          "name": "Reject Missing Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Missing CSRF rejected with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"businessDisplayName\": \"Blocked\"\n}" },
+            "url": "{{base_url}}/admin/settings"
+          }
+        },
+        {
+          "name": "Reject Invalid Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Invalid CSRF rejected with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "invalid.csrf.token" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"businessDisplayName\": \"Blocked\"\n}" },
+            "url": "{{base_url}}/admin/settings"
+          }
+        },
+        {
+          "name": "Reject Owner Modification via Customer Endpoint",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Owner modification blocked', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"SUSPENDED\"\n}" },
+            "url": "{{base_url}}/admin/customers/{{owner_id}}/status"
+          }
+        },
+        {
+          "name": "Reject Manual Order Paid Override",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Arbitrary order status update rejected', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"PAID\"\n}" },
+            "url": "{{base_url}}/admin/orders/{{order_id}}/status"
+          }
+        },
+        {
+          "name": "Reject Secret Fields in Provider Creation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Plaintext secret rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Blocked Provider\",\n  \"providerType\": \"KVM\",\n  \"apiKey\": \"forbidden-plaintext-secret\"\n}"
+            },
+            "url": "{{base_url}}/admin/providers"
+          }
+        },
+        {
+          "name": "Reject Secret Fields in Admin Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Secret field update rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RAZORPAY_KEY_SECRET\": \"forbidden\"\n}"
+            },
+            "url": "{{base_url}}/admin/settings"
+          }
+        },
+        {
+          "name": "Reject Excessive Analytics Date Range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Oversized analytics range rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/analytics/revenue?startDate=2024-01-01&endDate=2026-12-01"
+          }
+        },
+        {
+          "name": "Reject Audit Log Deletion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Audit log deletion rejected', () => pm.response.to.have.status(404));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "url": "{{base_url}}/admin/activity-logs/{{activity_log_id}}"
+          }
+        }
+      ]
+    }
+  ]
+}

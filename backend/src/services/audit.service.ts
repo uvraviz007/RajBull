@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { Prisma } from '@prisma/client';
 import { getPrismaClient } from '../lib/prisma.js';
+import { getRequestIdFromContext } from '../lib/requestContext.js';
 import { sanitizeMetadata } from '../utils/redact.js';
 
 export interface AuditEventInput {
@@ -8,8 +9,10 @@ export interface AuditEventInput {
   action: string;
   resourceType: string;
   resourceId: string;
+  requestId?: string | null;
   metadata?: Record<string, unknown>;
   ipAddress?: string | null;
+  tx?: Prisma.TransactionClient;
 }
 
 function normalizeIp(rawIp?: string | null): string | null {
@@ -24,17 +27,19 @@ function normalizeIp(rawIp?: string | null): string | null {
  */
 export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
   try {
-    const prisma = getPrismaClient();
+    const db = input.tx ?? getPrismaClient();
     const sanitized = input.metadata
       ? (sanitizeMetadata(input.metadata) as Prisma.InputJsonValue)
       : undefined;
+    const requestId = input.requestId ?? getRequestIdFromContext() ?? null;
 
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: {
         actorUserId: input.actorUserId ?? null,
         action: input.action,
         resourceType: input.resourceType,
         resourceId: input.resourceId,
+        requestId,
         sanitizedMetadata: sanitized,
         ipAddress: normalizeIp(input.ipAddress),
       },

@@ -154,8 +154,11 @@ model User {
   servers                 Server[]
   invoices                Invoice[]
   auditLogs               AuditLog[]               @relation("AuditActor")
+  updatedSettings         PlatformSetting[]        @relation("SettingUpdatedBy")
 
   @@index([role, status])
+  @@index([role, createdAt])
+  @@index([emailVerifiedAt])
   @@index([deletedAt])
   @@map("users")
 }
@@ -363,6 +366,7 @@ model Order {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([createdAt])
   @@map("orders")
 }
 
@@ -426,6 +430,7 @@ model Payment {
   @@index([orderId, status])
   @@index([userId, status, createdAt])
   @@index([status, createdAt])
+  @@index([status, capturedAt])
   @@index([createdAt])
   @@map("payments")
 }
@@ -500,14 +505,20 @@ model Subscription {
 }
 
 model Provider {
-  id               String   @id @default(uuid()) @db.Uuid
-  name             String   @unique
-  websiteUrl       String?
-  providerType     String
-  accountReference String?
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+  id                    String        @id @default(uuid()) @db.Uuid
+  name                  String        @unique
+  websiteUrl            String?
+  providerType          String
+  description           String?
+  supportedProductTypes ProductType[] @default([])
+  availableRegions      String[]      @default([])
+  contactEmail          String?
+  contactPhone          String?
+  accountReference      String?
+  internalNotes         String?
+  isActive              Boolean       @default(true)
+  createdAt             DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime      @updatedAt @db.Timestamptz(6)
 
   servers Server[]
 
@@ -548,6 +559,7 @@ model Server {
 
   @@unique([subscriptionId, userId])
   @@index([userId, status])
+  @@index([status, createdAt])
   @@index([providerId, providerServerId])
   @@index([operatingSystemId])
   @@map("servers")
@@ -607,8 +619,27 @@ model Invoice {
 
   @@unique([orderId])
   @@index([userId, issuedAt])
+  @@index([status, createdAt])
   @@index([orderId])
   @@map("invoices")
+}
+
+model PlatformSetting {
+  id                     String   @id @default(uuid()) @db.Uuid
+  key                    String   @unique @default("default")
+  businessDisplayName    String?
+  publicContactEmail     String?
+  publicContactPhone     String?
+  businessAddress        String?
+  defaultDisplayTimezone String?
+  publicWebsiteUrl       String?
+  updatedByUserId        String?  @db.Uuid
+  createdAt              DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(6)
+
+  updatedBy User? @relation("SettingUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("platform_settings")
 }
 
 model AuditLog {
@@ -617,6 +648,7 @@ model AuditLog {
   action            String
   resourceType      String
   resourceId        String
+  requestId         String?
   sanitizedMetadata Json?
   ipAddress         String?  @db.Inet
   createdAt         DateTime @default(now()) @db.Timestamptz(6)
@@ -626,5 +658,7 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([resourceType, resourceId, createdAt])
   @@index([action, createdAt])
+  @@index([requestId])
+  @@index([createdAt])
   @@map("audit_logs")
 }

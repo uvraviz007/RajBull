@@ -5,6 +5,7 @@ import {
   getAdminPaymentsSummary,
 } from '../controllers/adminPayment.controller.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
+import { adminReadRateLimiter } from '../middleware/rateLimit.middleware.js';
 import { requireMfa, requireOwner } from '../middleware/role.middleware.js';
 
 const adminPaymentRoutes = Router();
@@ -14,6 +15,7 @@ adminPaymentRoutes.get(
   requireAuth,
   requireOwner,
   requireMfa,
+  adminReadRateLimiter,
   getAdminPaymentsSummary,
 );
 adminPaymentRoutes.get(
@@ -21,6 +23,7 @@ adminPaymentRoutes.get(
   requireAuth,
   requireOwner,
   requireMfa,
+  adminReadRateLimiter,
   getAdminPayments,
 );
 adminPaymentRoutes.get(
@@ -28,6 +31,7 @@ adminPaymentRoutes.get(
   requireAuth,
   requireOwner,
   requireMfa,
+  adminReadRateLimiter,
   getAdminPaymentDetail,
 );
 

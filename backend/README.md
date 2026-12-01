@@ -82,8 +82,9 @@ If the owner's authenticator secret and single-use recovery codes are unavailabl
 - `POST /api/payments/create-order`, `POST /api/payments/verify`, `GET /api/payments`, `GET /api/payments/:paymentId`, `GET /api/orders/:orderId/payments` — Customer Razorpay payment initiation, verification & history
 - `POST /api/webhooks/razorpay` — Raw-body HMAC-verified Razorpay webhook receiver (`payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`)
 - `GET /api/admin/payments`, `GET /api/admin/payments/:paymentId`, `GET /api/admin/payments/summary` — Owner MFA-protected payment reconciliation & analytics
+- `GET /api/admin/dashboard/summary`, `/api/admin/customers/*`, `/api/admin/orders/*`, `/api/admin/servers/*`, `/api/admin/invoices/*`, `/api/admin/providers/*`, `/api/admin/analytics/*`, `/api/admin/activity-logs/*`, `/api/admin/settings` — Phase 7 Owner Admin Portal APIs
 
-See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup.
+See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup, and [docs/phase7-admin-portal.md](../docs/phase7-admin-portal.md) for the Phase 7 Owner Admin Portal API reference and analytics definitions.
 
 ## Isolated Webhook Testing (Port 5002 + `rajbull_vps_test`)
 

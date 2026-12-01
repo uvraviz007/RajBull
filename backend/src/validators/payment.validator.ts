@@ -74,6 +74,8 @@ export const adminListPaymentsQuerySchema = z
       .optional(),
     startDate: optionalIsoDateSchema,
     endDate: optionalIsoDateSchema,
+    customerId: z.string().uuid('Invalid customer ID').optional(),
+    orderNumber: z.string().trim().min(1).max(60).optional(),
     search: z.string().trim().min(1).max(100).optional(),
     needsReconciliation: z
       .enum(['true', 'false'])

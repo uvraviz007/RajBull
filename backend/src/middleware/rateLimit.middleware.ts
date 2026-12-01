@@ -211,6 +211,26 @@ export const paymentVerifyRateLimiter = createRateLimiter({
   message: 'Too many payment verification attempts. Please wait before trying again.',
 });
 
+const ONE_MINUTE = 60 * 1000;
+
+export const adminReadRateLimiter = createRateLimiter({
+  name: 'admin_read',
+  windowMs: ONE_MINUTE,
+  max: 120,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `owner:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many administrative read requests. Please slow down.',
+});
+
+export const adminMutationRateLimiter = createRateLimiter({
+  name: 'admin_mutation',
+  windowMs: ONE_MINUTE,
+  max: 60,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `owner:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many administrative update requests. Please wait before trying again.',
+});
+
 /**
  * Resets in-memory rate-limit counters strictly in test environment.
  */
