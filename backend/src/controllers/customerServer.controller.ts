@@ -3,10 +3,12 @@ import {
   getCustomerServerById,
   getCustomerServersSummary,
   listCustomerServers,
+  revealCustomerServerCredential,
 } from '../services/customerServer.service.js';
 import { AppError } from '../utils/AppError.js';
 import {
   customerListServersQuerySchema,
+  customerRevealServerCredentialBodySchema,
   customerServerIdParamSchema,
 } from '../validators/customerServer.validator.js';
 
@@ -61,5 +63,33 @@ export async function getCustomerServersSummaryController(
     success: true,
     message: 'Customer VPS summary retrieved successfully',
     data: { summary },
+  });
+}
+
+export async function postCustomerRevealServerCredentialController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const userId = getCustomerUserId(req);
+  if (!req.auth?.lastAuthAt) {
+    throw new AppError('Authentication required', 401, 'UNAUTHORIZED');
+  }
+  const { serverId } = customerServerIdParamSchema.parse(req.params);
+  const body = customerRevealServerCredentialBodySchema.parse(req.body ?? {});
+
+  const credential = await revealCustomerServerCredential({
+    userId,
+    serverId,
+    sessionLastAuthAt: req.auth.lastAuthAt,
+    password: body.password,
+    requestId: req.requestId,
+    ipAddress: req.ip,
+  });
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    success: true,
+    message: 'One-time VPS access credentials retrieved successfully',
+    data: { credential },
   });
 }

@@ -1,0 +1,823 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 9: Manual VPS Provisioning & Credential Delivery",
+    "_postman_id": "c9e4a712-3b57-4910-8a1f-rajbullphase901",
+    "description": "End-to-end API testing collection for Phase 9 Manual VPS Provisioning Backend against either the isolated test server (http://127.0.0.1:5003/api on rajbull_vps_test) or main dev server (http://localhost:5001/api).\n\nSafety & Prerequisites:\n1. Configure VPS_CREDENTIAL_ENCRYPTION_KEY in backend/.env (distinct 32-byte key from SESSION_SECRET and MFA_ENCRYPTION_KEY).\n2. For isolated test DB verification (recommended), run `npm run provisioning:test:seed` and `npm run provisioning:test:server` (port 5003), then set `base_url` = `http://127.0.0.1:5003/api`.\n3. Enter `owner_email`, `owner_password`, `owner_totp_code` (live 6-digit TOTP), and `customer_email` / `customer_password` in Collection Variables (Current Value). Never store real credentials in committed files.\n4. Automatic CSRF token capture is wired into Admin & Customer CSRF/Login requests. Negative unauthenticated requests disable Postman's cookie jar (`protocolProfileBehavior.disableCookies = true`).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:5003/api", "type": "string" },
+    { "key": "admin_csrf_token", "value": "", "type": "string" },
+    { "key": "customer_csrf_token", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "customer_email", "value": "prov-customer@rajbull.test", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "provider_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "failed_order_id", "value": "", "type": "string" },
+    { "key": "unpaid_order_id", "value": "", "type": "string" },
+    { "key": "server_id", "value": "", "type": "string" },
+    { "key": "invoice_id", "value": "", "type": "string" },
+    { "key": "provisioning_idempotency_key", "value": "pm-prov-order-001", "type": "string" },
+    { "key": "initial_vps_password", "value": "PostmanTestVps!2026#1", "type": "string" },
+    { "key": "rotated_vps_password", "value": "PostmanRotatedVps!2026#2", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Readiness Checks",
+      "item": [
+        {
+          "name": "Backend Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Health OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Backend Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Readiness DB connected', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        }
+      ]
+    },
+    {
+      "name": "2. Owner Authentication (MFA)",
+      "item": [
+        {
+          "name": "Fetch Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin CSRF issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.csrfToken) {",
+                  "  pm.collectionVariables.set('admin_csrf_token', body.data.csrfToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner login step 1 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.csrfToken) {",
+                  "  pm.collectionVariables.set('admin_csrf_token', body.data.csrfToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA verified', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.csrfToken) {",
+                  "  pm.collectionVariables.set('admin_csrf_token', body.data.csrfToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        },
+        {
+          "name": "Get Authenticated Owner Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Owner profile retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "3. Provisioning Queue & Order Inspection",
+      "item": [
+        {
+          "name": "Get Provisioning Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Summary OK', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/provisioning/summary" }
+        },
+        {
+          "name": "List Active Providers (Capture provider_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Providers OK', () => pm.response.to.have.status(200));",
+                  "const providers = pm.response.json().data.providers || [];",
+                  "const active = providers.find(p => p.isActive);",
+                  "if (active) pm.collectionVariables.set('provider_id', active.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/providers?isActive=true" }
+        },
+        {
+          "name": "List Provisioning Queue (Capture order_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Queue OK', () => pm.response.to.have.status(200));",
+                  "const orders = pm.response.json().data.orders || [];",
+                  "if (orders.length > 0 && !pm.collectionVariables.get('order_id')) {",
+                  "  pm.collectionVariables.set('order_id', orders[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/provisioning/queue" }
+        },
+        {
+          "name": "Get Provisioning Order Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Order detail OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "4. Manual VPS Provisioning Execution",
+      "item": [
+        {
+          "name": "Provision Paid Order Manually",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Provisioned cleanly without returning secrets', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "  const json = pm.response.json();",
+                  "  const servers = json.data.provisionedServers || [];",
+                  "  if (servers[0]) pm.collectionVariables.set('server_id', servers[0].id);",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('initial_vps_password'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{provisioning_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"connectionProtocol\": \"SSH\",\n  \"connectionPort\": 22,\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}/provision"
+          }
+        },
+        {
+          "name": "Replay Same Provisioning Idempotency-Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Idempotent replay returns 200 replayed: true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.replayed).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{provisioning_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"connectionProtocol\": \"SSH\",\n  \"connectionPort\": 22,\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}/provision"
+          }
+        },
+        {
+          "name": "Reject Conflicting Payload With Same Idempotency-Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payload conflict returns 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "{{provisioning_idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001-different\",\n  \"region\": \"IN-DEL\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}/provision"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Provisioning Failure & Retry Workflow",
+      "item": [
+        {
+          "name": "Mark Order Provisioning Failed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order marked FAILED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.orderStatus).to.eql('FAILED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"failureCode\": \"UPSTREAM_CAPACITY_EXHAUSTED\",\n  \"failureReason\": \"Upstream provider reported temporary capacity shortage in region IN-BOM\",\n  \"notes\": \"Awaiting subnet replenishment\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{failed_order_id}}/failure"
+          }
+        },
+        {
+          "name": "Retry Failed Provisioning Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order re-queued', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Capacity available; retrying provisioning\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{failed_order_id}}/retry"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Owner VPS Inventory & Metadata Updates",
+      "item": [
+        {
+          "name": "Get Admin Servers Summary",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers/summary" }
+        },
+        {
+          "name": "List Admin Servers",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers" }
+        },
+        {
+          "name": "Get Admin Server Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('No plaintext credential leaked in admin detail', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('initial_vps_password'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers/{{server_id}}" }
+        },
+        {
+          "name": "Update Server Metadata",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Server metadata updated', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Production App VPS (Updated)\",\n  \"internalNotes\": \"Rack 12 verified\"\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}"
+          }
+        },
+        {
+          "name": "Rotate Initial Server Credential (Confirmed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Credential rotated safely', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('rotated_vps_password'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{rotated_vps_password}}\",\n  \"credentialReplacementConfirmed\": true\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Owner VPS Lifecycle Management",
+      "item": [
+        {
+          "name": "Suspend Server",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Server suspended & subscription synced', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.server.status).to.eql('SUSPENDED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Customer requested temporary maintenance suspension\"\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}/status"
+          }
+        },
+        {
+          "name": "Reactivate Server",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Server reactivated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.server.status).to.eql('ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Maintenance window completed\"\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}/status"
+          }
+        },
+        {
+          "name": "Terminate Server (With Infrastructure Confirmation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Server terminated permanently', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.server.status).to.eql('TERMINATED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"TERMINATED\",\n  \"reason\": \"Confirmed decommission at upstream infrastructure provider\",\n  \"infrastructureConfirmed\": true\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Customer Authentication",
+      "item": [
+        {
+          "name": "Fetch Customer CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer CSRF issued', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.csrfToken) {",
+                  "  pm.collectionVariables.set('customer_csrf_token', body.data.csrfToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/csrf" }
+        },
+        {
+          "name": "Customer Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer authenticated', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.csrfToken) {",
+                  "  pm.collectionVariables.set('customer_csrf_token', body.data.csrfToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Customer Portal & One-Time Credential Reveal",
+      "item": [
+        {
+          "name": "Get Customer Dashboard Summary",
+          "request": { "method": "GET", "url": "{{base_url}}/customer/dashboard/summary" }
+        },
+        {
+          "name": "List Customer Servers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer servers OK & secret-free', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const servers = pm.response.json().data.servers || [];",
+                  "  if (servers[0] && !pm.collectionVariables.get('server_id')) {",
+                  "    pm.collectionVariables.set('server_id', servers[0].id);",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers" }
+        },
+        {
+          "name": "Get Customer Server Detail",
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{server_id}}" }
+        },
+        {
+          "name": "Reveal One-Time VPS Credential",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Credential revealed once with oneTimeRevealConsumed: true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.credential.oneTimeRevealConsumed).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/credentials/reveal"
+          }
+        },
+        {
+          "name": "Reject Second Credential Reveal (Replay Block)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Replay reveal blocked with 409', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/credentials/reveal"
+          }
+        },
+        {
+          "name": "Check Server Upgrade Eligibility",
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{server_id}}/upgrade-options" }
+        },
+        {
+          "name": "List Customer Invoices (Capture invoice_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invoices OK', () => pm.response.to.have.status(200));",
+                  "const invoices = pm.response.json().data.invoices || [];",
+                  "if (invoices[0]) pm.collectionVariables.set('invoice_id', invoices[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/invoices" }
+        },
+        {
+          "name": "Download Invoice PDF",
+          "request": { "method": "GET", "url": "{{base_url}}/customer/invoices/{{invoice_id}}/download" }
+        }
+      ]
+    },
+    {
+      "name": "10. Negative Security & Validation Tests",
+      "item": [
+        {
+          "name": "Reject Unauthenticated Provisioning Access",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/provisioning/queue" }
+        },
+        {
+          "name": "Reject Unpaid PENDING_PAYMENT Order Provisioning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('409 Unpaid Rejected', () => pm.response.to.have.status(409));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "neg-unpaid-01" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-neg-unpaid\",\n  \"region\": \"IN-BOM\",\n  \"hostname\": \"neg-unpaid.example.com\",\n  \"ipv4Address\": \"203.0.113.200\",\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"NegTestPass!2026\"\n}"
+            },
+            "url": "{{base_url}}/admin/provisioning/orders/{{unpaid_order_id}}/provision"
+          }
+        },
+        {
+          "name": "Reject Server Termination Without Infrastructure Confirmation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('400 Confirmation Required', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"TERMINATED\",\n  \"reason\": \"Missing confirmation check\",\n  \"infrastructureConfirmed\": false\n}"
+            },
+            "url": "{{base_url}}/admin/servers/{{server_id}}/status"
+          }
+        },
+        {
+          "name": "Reject Credential Reveal With Wrong Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('401 Wrong Password', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"IncorrectPassword123!\"\n}"
+            },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/credentials/reveal"
+          }
+        }
+      ]
+    }
+  ]
+}

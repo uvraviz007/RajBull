@@ -19,6 +19,9 @@ export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus
   ],
   [OrderStatus.AWAITING_PROVISIONING]: [
     OrderStatus.PROVISIONING,
+    OrderStatus.ACTIVE,
+    OrderStatus.FULFILLED,
+    OrderStatus.FAILED,
     OrderStatus.CANCELLED,
     OrderStatus.REFUNDED,
   ],
@@ -30,7 +33,10 @@ export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus
   [OrderStatus.ACTIVE]: [OrderStatus.FULFILLED, OrderStatus.REFUNDED],
   [OrderStatus.FULFILLED]: [OrderStatus.REFUNDED],
   [OrderStatus.CANCELLED]: [],
-  [OrderStatus.FAILED]: [],
+  [OrderStatus.FAILED]: [
+    OrderStatus.AWAITING_PROVISIONING,
+    OrderStatus.PROVISIONING,
+  ],
   [OrderStatus.REFUNDED]: [],
 };
 

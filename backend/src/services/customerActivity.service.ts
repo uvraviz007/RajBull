@@ -27,6 +27,7 @@ export const CUSTOMER_VISIBLE_ACTIVITY_ACTIONS = [
   'PAYMENT_CAPTURED_VERIFIED',
   'PAYMENT_FAILED',
   'SERVER_PROVISIONED',
+  'SERVER_CREDENTIAL_REVEALED',
 ] as const;
 
 export type CustomerVisibleActivityAction =
@@ -49,6 +50,7 @@ const ACTION_DESCRIPTIONS: Record<string, string> = {
   PAYMENT_CAPTURED_VERIFIED: 'Payment captured and verified',
   PAYMENT_FAILED: 'Payment attempt failed',
   SERVER_PROVISIONED: 'VPS server provisioned',
+  SERVER_CREDENTIAL_REVEALED: 'Initial VPS credential revealed',
 };
 
 const SAFE_METADATA_KEYS = new Set([

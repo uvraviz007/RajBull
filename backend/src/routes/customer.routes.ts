@@ -18,6 +18,7 @@ import {
   getCustomerServerDetailController,
   getCustomerServersController,
   getCustomerServersSummaryController,
+  postCustomerRevealServerCredentialController,
 } from '../controllers/customerServer.controller.js';
 import {
   getCustomerSubscriptionDetailController,
@@ -31,6 +32,7 @@ import {
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireCsrf } from '../middleware/csrf.middleware.js';
 import {
+  customerCredentialRevealRateLimiter,
   customerMutationRateLimiter,
   customerReadRateLimiter,
 } from '../middleware/rateLimit.middleware.js';
@@ -79,6 +81,15 @@ customerRoutes.post(
   '/servers/:serverId/upgrade-quote',
   ...customerMutationGuard,
   getCustomerServerUpgradeQuoteController,
+);
+customerRoutes.post(
+  '/servers/:serverId/credentials/reveal',
+  requireAuth,
+  requireCustomer,
+  requireVerifiedEmail,
+  requireCsrf,
+  customerCredentialRevealRateLimiter,
+  postCustomerRevealServerCredentialController,
 );
 customerRoutes.get(
   '/servers/:serverId',

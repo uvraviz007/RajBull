@@ -31,3 +31,11 @@ export const customerListServersQuerySchema = z
     sortOrder: sortOrderSchema,
   })
   .strict();
+
+export const customerRevealServerCredentialBodySchema = z
+  .object({
+    password: z.string().min(1).max(128).optional(),
+  })
+  .strict()
+  .optional()
+  .default({});

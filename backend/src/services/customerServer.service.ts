@@ -4,33 +4,56 @@ import {
   ProductType,
   ServerStatus,
   SubscriptionStatus,
+  VpsAuthenticationMethod,
 } from '@prisma/client';
+import { env } from '../config/env.js';
 import { getPrismaClient } from '../lib/prisma.js';
 import { buildPaginationMeta } from '../utils/adminQuery.js';
 import { AppError } from '../utils/AppError.js';
+import { verifyPassword } from '../utils/password.js';
+import { decryptVpsCredential } from '../utils/vpsCredentialCrypto.js';
+import { recordAuditEvent } from './audit.service.js';
 
 /**
- * Customer-visible server projection strictly omitting username, ServerCredential,
+ * Customer-visible server projection strictly omitting username, ServerCredential ciphertext,
  * providerId, providerServerId, provider internal notes, and cost data.
  */
 export const CUSTOMER_SERVER_SELECT = {
   id: true,
   userId: true,
+  displayName: true,
   hostname: true,
   region: true,
   ipv4Address: true,
   ipv6Address: true,
+  additionalIpv4Addresses: true,
+  additionalIpv6Addresses: true,
   connectionPort: true,
   connectionProtocol: true,
+  authenticationMethod: true,
   cpuCores: true,
   ramMB: true,
   storageGB: true,
+  storageType: true,
+  bandwidthLimitGB: true,
+  networkSpeedMbps: true,
   status: true,
   provisionedAt: true,
   suspendedAt: true,
   terminatedAt: true,
   createdAt: true,
   updatedAt: true,
+  credential: {
+    select: {
+      authenticationMethod: true,
+      sshPublicKey: true,
+      isOneTime: true,
+      revealedAt: true,
+      expiresAt: true,
+      rotatedAt: true,
+      encryptedCredential: true,
+    },
+  },
   operatingSystem: {
     select: {
       id: true,
@@ -84,9 +107,22 @@ type CustomerServerRow = Prisma.ServerGetPayload<{
 }>;
 
 export function mapCustomerServerDto(row: CustomerServerRow) {
+  const now = Date.now();
+  const isExpiredCredential = Boolean(
+    row.credential?.expiresAt && row.credential.expiresAt.getTime() <= now,
+  );
+  const canRevealPassword = Boolean(
+    row.status !== ServerStatus.TERMINATED &&
+      row.credential &&
+      !row.credential.revealedAt &&
+      !isExpiredCredential &&
+      (row.credential.encryptedCredential ||
+        row.credential.authenticationMethod === VpsAuthenticationMethod.SSH_KEY),
+  );
+
   return {
     id: row.id,
-    displayName: `${row.subscription.plan.name} (${row.hostname})`,
+    displayName: row.displayName ?? `${row.subscription.plan.name} (${row.hostname})`,
     hostname: row.hostname,
     productType: row.subscription.plan.productType,
     region: row.region,
@@ -103,16 +139,48 @@ export function mapCustomerServerDto(row: CustomerServerRow) {
       cpuCores: row.cpuCores,
       ramMB: row.ramMB,
       storageGB: row.storageGB,
-      storageType: row.subscription.plan.storageType,
-      bandwidthLimitGB: row.subscription.plan.bandwidthLimitGB,
-      networkSpeedMbps: row.subscription.plan.networkSpeedMbps,
+      storageType: row.storageType ?? row.subscription.plan.storageType,
+      bandwidthLimitGB:
+        row.bandwidthLimitGB ?? row.subscription.plan.bandwidthLimitGB,
+      networkSpeedMbps:
+        row.networkSpeedMbps ?? row.subscription.plan.networkSpeedMbps,
     },
     network: {
       ipv4Address: row.ipv4Address,
       ipv6Address: row.ipv6Address,
+      additionalIpv4Addresses: row.additionalIpv4Addresses,
+      additionalIpv6Addresses: row.additionalIpv6Addresses,
       connectionPort: row.connectionPort,
       connectionProtocol: row.connectionProtocol,
+      authenticationMethod: row.authenticationMethod,
     },
+    credentialStatus: row.credential
+      ? {
+          configured: true,
+          authenticationMethod: row.credential.authenticationMethod,
+          isOneTime: row.credential.isOneTime,
+          canReveal: canRevealPassword,
+          revealedAt: row.credential.revealedAt
+            ? row.credential.revealedAt.toISOString()
+            : null,
+          expiresAt: row.credential.expiresAt
+            ? row.credential.expiresAt.toISOString()
+            : null,
+          rotatedAt: row.credential.rotatedAt
+            ? row.credential.rotatedAt.toISOString()
+            : null,
+          sshPublicKey: row.credential.sshPublicKey,
+        }
+      : {
+          configured: false,
+          authenticationMethod: row.authenticationMethod,
+          isOneTime: true,
+          canReveal: false,
+          revealedAt: null,
+          expiresAt: null,
+          rotatedAt: null,
+          sshPublicKey: null,
+        },
     activationDate: row.provisionedAt ? row.provisionedAt.toISOString() : null,
     suspendedAt: row.suspendedAt ? row.suspendedAt.toISOString() : null,
     terminatedAt: row.terminatedAt ? row.terminatedAt.toISOString() : null,
@@ -284,4 +352,236 @@ export async function getCustomerServersSummary(userId: string) {
     countsByStatus,
     byProductType,
   };
+}
+
+export async function revealCustomerServerCredential(params: {
+  userId: string;
+  serverId: string;
+  sessionLastAuthAt: Date;
+  password?: string;
+  requestId?: string;
+  ipAddress?: string | null;
+}) {
+  const prisma = getPrismaClient();
+
+  const server = await prisma.server.findUnique({
+    where: { id: params.serverId },
+    select: {
+      id: true,
+      userId: true,
+      hostname: true,
+      ipv4Address: true,
+      ipv6Address: true,
+      connectionPort: true,
+      connectionProtocol: true,
+      authenticationMethod: true,
+      username: true,
+      status: true,
+    },
+  });
+
+  if (!server) {
+    throw new AppError('Server not found', 404, 'SERVER_NOT_FOUND');
+  }
+
+  if (server.userId !== params.userId) {
+    await recordAuditEvent({
+      actorUserId: params.userId,
+      action: 'SERVER_CREDENTIAL_REVEAL_FORBIDDEN',
+      resourceType: 'Server',
+      resourceId: server.id,
+      requestId: params.requestId,
+      ipAddress: params.ipAddress,
+      metadata: { reason: 'NOT_OWNER' },
+    });
+    throw new AppError('Access to requested server is denied', 403, 'FORBIDDEN');
+  }
+
+  if (params.password !== undefined) {
+    const user = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { passwordHash: true },
+    });
+
+    const passwordValid = user
+      ? await verifyPassword(user.passwordHash, params.password)
+      : false;
+
+    if (!passwordValid) {
+      await recordAuditEvent({
+        actorUserId: params.userId,
+        action: 'SERVER_CREDENTIAL_REVEAL_AUTH_FAILED',
+        resourceType: 'Server',
+        resourceId: server.id,
+        requestId: params.requestId,
+        ipAddress: params.ipAddress,
+        metadata: { method: 'password', hostname: server.hostname },
+      });
+      throw new AppError(
+        'Invalid account password for credential reveal',
+        401,
+        'INVALID_CREDENTIALS',
+      );
+    }
+  } else if (
+    Date.now() - params.sessionLastAuthAt.getTime() >
+    env.RECENT_AUTH_WINDOW_MS
+  ) {
+    await recordAuditEvent({
+      actorUserId: params.userId,
+      action: 'SERVER_CREDENTIAL_REVEAL_AUTH_FAILED',
+      resourceType: 'Server',
+      resourceId: server.id,
+      requestId: params.requestId,
+      ipAddress: params.ipAddress,
+      metadata: { method: 'recent_auth', hostname: server.hostname },
+    });
+    throw new AppError(
+      'Recent authentication or password confirmation is required to reveal VPS credentials',
+      403,
+      'RECENT_AUTH_REQUIRED',
+    );
+  }
+
+  if (server.status === ServerStatus.TERMINATED) {
+    throw new AppError(
+      'Credentials cannot be revealed for terminated servers',
+      409,
+      'SERVER_TERMINATED_CREDENTIAL_UNAVAILABLE',
+    );
+  }
+
+  const revealed = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "server_credentials"
+      WHERE "serverId" = ${server.id}::uuid
+      FOR UPDATE
+    `;
+
+    if (locked.length === 0) {
+      throw new AppError(
+        'No initial credentials are configured for this server',
+        404,
+        'CREDENTIAL_NOT_CONFIGURED',
+      );
+    }
+
+    const cred = await tx.serverCredential.findUniqueOrThrow({
+      where: { serverId: server.id },
+    });
+
+    const now = new Date();
+    if (cred.expiresAt && cred.expiresAt.getTime() <= now.getTime()) {
+      await recordAuditEvent({
+        actorUserId: params.userId,
+        action: 'SERVER_CREDENTIAL_REVEAL_EXPIRED',
+        resourceType: 'Server',
+        resourceId: server.id,
+        requestId: params.requestId,
+        ipAddress: params.ipAddress,
+        metadata: { hostname: server.hostname },
+        tx,
+      });
+      throw new AppError(
+        'Initial one-time credential window has expired. Contact support or ask the administrator to rotate credentials.',
+        410,
+        'CREDENTIAL_EXPIRED',
+      );
+    }
+
+    if (cred.revealedAt !== null) {
+      await recordAuditEvent({
+        actorUserId: params.userId,
+        action: 'SERVER_CREDENTIAL_REVEAL_REPLAY_BLOCKED',
+        resourceType: 'Server',
+        resourceId: server.id,
+        requestId: params.requestId,
+        ipAddress: params.ipAddress,
+        metadata: { hostname: server.hostname },
+        tx,
+      });
+      throw new AppError(
+        'Initial VPS credential has already been revealed and cannot be viewed again unless rotated by an administrator',
+        409,
+        'CREDENTIAL_ALREADY_REVEALED',
+      );
+    }
+
+    let plaintextPassword: string | null = null;
+    if (
+      cred.authenticationMethod === VpsAuthenticationMethod.PASSWORD ||
+      cred.authenticationMethod === VpsAuthenticationMethod.PASSWORD_AND_SSH_KEY
+    ) {
+      if (
+        !cred.encryptedCredential ||
+        !cred.encryptionNonce ||
+        !cred.authenticationTag
+      ) {
+        throw new AppError(
+          'Encrypted credential payload is no longer available',
+          409,
+          'CREDENTIAL_ALREADY_REVEALED',
+        );
+      }
+
+      plaintextPassword = decryptVpsCredential({
+        serverId: server.id,
+        encryptedCredential: cred.encryptedCredential,
+        encryptionNonce: cred.encryptionNonce,
+        authenticationTag: cred.authenticationTag,
+        encryptionKeyVersion: cred.encryptionKeyVersion,
+      });
+    }
+
+    await tx.serverCredential.update({
+      where: { id: cred.id },
+      data: {
+        revealedAt: now,
+        revealCount: { increment: 1 },
+        ...(cred.isOneTime
+          ? {
+              encryptedCredential: null,
+              encryptionNonce: null,
+              authenticationTag: null,
+            }
+          : {}),
+      },
+    });
+
+    await recordAuditEvent({
+      actorUserId: params.userId,
+      action: 'SERVER_CREDENTIAL_REVEALED',
+      resourceType: 'Server',
+      resourceId: server.id,
+      requestId: params.requestId,
+      ipAddress: params.ipAddress,
+      metadata: {
+        hostname: server.hostname,
+        authenticationMethod: cred.authenticationMethod,
+        oneTimeConsumed: cred.isOneTime,
+      },
+      tx,
+    });
+
+    return {
+      serverId: server.id,
+      hostname: server.hostname,
+      ipv4Address: server.ipv4Address,
+      ipv6Address: server.ipv6Address,
+      connectionProtocol: server.connectionProtocol,
+      connectionPort: server.connectionPort,
+      authenticationMethod: cred.authenticationMethod,
+      username: server.username,
+      initialPassword: plaintextPassword,
+      sshPublicKey: cred.sshPublicKey,
+      revealedAt: now.toISOString(),
+      oneTimeRevealConsumed: cred.isOneTime,
+      securityNotice:
+        cred.authenticationMethod === VpsAuthenticationMethod.SSH_KEY
+          ? 'SSH key authentication is configured for this server. No password was provisioned.'
+          : 'Save this password securely now. It has been consumed and cannot be revealed again; change the server password after first login.',
+    };
+  });
+
+  return revealed;
 }

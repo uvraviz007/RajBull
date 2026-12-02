@@ -129,6 +129,18 @@ enum MfaChallengePurpose {
   REAUTH
 }
 
+enum VpsAuthenticationMethod {
+  PASSWORD
+  SSH_KEY
+  PASSWORD_AND_SSH_KEY
+}
+
+enum ProvisioningAttemptOutcome {
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+}
+
 model User {
   id              String     @id @default(uuid()) @db.Uuid
   fullName        String
@@ -157,6 +169,10 @@ model User {
   invoices                Invoice[]
   auditLogs               AuditLog[]               @relation("AuditActor")
   updatedSettings         PlatformSetting[]        @relation("SettingUpdatedBy")
+  provisioningAttempts    ProvisioningAttempt[]    @relation("ProvisioningAttemptActor")
+  serverStatusChanges     ServerStatusHistory[]    @relation("ServerStatusChangedBy")
+  createdCredentials      ServerCredential[]       @relation("CredentialCreatedBy")
+  rotatedCredentials      ServerCredential[]       @relation("CredentialRotatedBy")
 
   @@index([role, status])
   @@index([role, createdAt])
@@ -363,10 +379,12 @@ model Order {
   updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
   cancelledAt    DateTime?   @db.Timestamptz(6)
 
-  user     User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  items    OrderItem[]
-  payments Payment[]
-  invoices Invoice[]
+  user                           User                            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items                          OrderItem[]
+  payments                       Payment[]
+  invoices                       Invoice[]
+  provisioningAttempts           ProvisioningAttempt[]
+  provisioningIdempotencyRecords ProvisioningIdempotencyRecord[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -533,36 +551,46 @@ model Provider {
 }
 
 model Server {
-  id                 String             @id @default(uuid()) @db.Uuid
-  userId             String             @db.Uuid
-  subscriptionId     String             @unique @db.Uuid
-  providerId         String?            @db.Uuid
-  operatingSystemId  String             @db.Uuid
-  hostname           String
-  region             String?
-  providerServerId   String?
-  ipv4Address        String?            @db.Inet
-  ipv6Address        String?            @db.Inet
-  connectionPort     Int                @default(22)
-  connectionProtocol ConnectionProtocol @default(SSH)
-  username           String?
-  cpuCores           Int
-  ramMB              Int
-  storageGB          Int
-  status             ServerStatus       @default(PENDING)
-  monitoringStatus   MonitoringStatus   @default(NOT_CONFIGURED)
-  provisionedAt      DateTime?          @db.Timestamptz(6)
-  suspendedAt        DateTime?          @db.Timestamptz(6)
-  terminatedAt       DateTime?          @db.Timestamptz(6)
-  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
-  updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
+  id                      String                  @id @default(uuid()) @db.Uuid
+  userId                  String                  @db.Uuid
+  subscriptionId          String                  @unique @db.Uuid
+  providerId              String?                 @db.Uuid
+  operatingSystemId       String                  @db.Uuid
+  displayName             String?
+  hostname                String
+  region                  String?
+  providerServerId        String?
+  ipv4Address             String?                 @db.Inet
+  ipv6Address             String?                 @db.Inet
+  additionalIpv4Addresses String[]                @default([])
+  additionalIpv6Addresses String[]                @default([])
+  connectionPort          Int                     @default(22)
+  connectionProtocol      ConnectionProtocol      @default(SSH)
+  authenticationMethod    VpsAuthenticationMethod @default(PASSWORD)
+  username                String?
+  cpuCores                Int
+  ramMB                   Int
+  storageGB               Int
+  storageType             StorageType?
+  bandwidthLimitGB        Int?
+  networkSpeedMbps        Int?
+  internalNotes           String?
+  providerCostPaise       Int?
+  status                  ServerStatus            @default(PENDING)
+  monitoringStatus        MonitoringStatus        @default(NOT_CONFIGURED)
+  provisionedAt           DateTime?               @db.Timestamptz(6)
+  suspendedAt             DateTime?               @db.Timestamptz(6)
+  terminatedAt            DateTime?               @db.Timestamptz(6)
+  createdAt               DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                @updatedAt @db.Timestamptz(6)
 
-  user            User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  subscription    Subscription      @relation(fields: [subscriptionId, userId], references: [id, userId], onDelete: Restrict)
-  provider        Provider?         @relation(fields: [providerId], references: [id], onDelete: SetNull)
-  operatingSystem OperatingSystem   @relation(fields: [operatingSystemId], references: [id], onDelete: Restrict)
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  subscription    Subscription          @relation(fields: [subscriptionId, userId], references: [id, userId], onDelete: Restrict)
+  provider        Provider?             @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  operatingSystem OperatingSystem       @relation(fields: [operatingSystemId], references: [id], onDelete: Restrict)
   credential      ServerCredential?
   metrics         ServerMetric[]
+  statusHistory   ServerStatusHistory[]
 
   @@unique([subscriptionId, userId])
   @@index([userId, status])
@@ -570,25 +598,91 @@ model Server {
   @@index([status, createdAt])
   @@index([providerId, providerServerId])
   @@index([operatingSystemId])
+  @@index([region])
   @@map("servers")
 }
 
 model ServerCredential {
-  id                   String    @id @default(uuid()) @db.Uuid
-  serverId             String    @unique @db.Uuid
-  encryptedCredential  String
-  encryptionNonce      String
-  authenticationTag    String
-  encryptionKeyVersion Int       @default(1)
-  expiresAt            DateTime? @db.Timestamptz(6)
-  rotatedAt            DateTime? @db.Timestamptz(6)
-  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+  id                   String                  @id @default(uuid()) @db.Uuid
+  serverId             String                  @unique @db.Uuid
+  authenticationMethod VpsAuthenticationMethod @default(PASSWORD)
+  encryptedCredential  String?
+  encryptionNonce      String?
+  authenticationTag    String?
+  encryptionKeyVersion Int                     @default(1)
+  sshPublicKey         String?
+  isOneTime            Boolean                 @default(true)
+  revealedAt           DateTime?               @db.Timestamptz(6)
+  revealCount          Int                     @default(0)
+  expiresAt            DateTime?               @db.Timestamptz(6)
+  rotatedAt            DateTime?               @db.Timestamptz(6)
+  createdByUserId      String?                 @db.Uuid
+  lastRotatedByUserId  String?                 @db.Uuid
+  createdAt            DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(6)
 
-  server Server @relation(fields: [serverId], references: [id], onDelete: Restrict)
+  server            Server @relation(fields: [serverId], references: [id], onDelete: Restrict)
+  createdByUser     User?  @relation("CredentialCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  lastRotatedByUser User?  @relation("CredentialRotatedBy", fields: [lastRotatedByUserId], references: [id], onDelete: SetNull)
 
   @@index([expiresAt])
+  @@index([revealedAt])
   @@map("server_credentials")
+}
+
+model ProvisioningAttempt {
+  id            String                     @id @default(uuid()) @db.Uuid
+  orderId       String                     @db.Uuid
+  actorUserId   String?                    @db.Uuid
+  attemptNumber Int
+  outcome       ProvisioningAttemptOutcome
+  failureCode   String?
+  failureReason String?
+  notes         String?
+  startedAt     DateTime                   @default(now()) @db.Timestamptz(6)
+  completedAt   DateTime?                  @db.Timestamptz(6)
+  createdAt     DateTime                   @default(now()) @db.Timestamptz(6)
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actorUser User? @relation("ProvisioningAttemptActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([orderId, attemptNumber])
+  @@map("provisioning_attempts")
+}
+
+model ProvisioningIdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  actorUserId    String   @db.Uuid
+  orderId        String   @db.Uuid
+  idempotencyKey String
+  requestHash    String
+  responseStatus Int      @default(200)
+  responseBody   Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([actorUserId, idempotencyKey])
+  @@index([orderId, createdAt])
+  @@map("provisioning_idempotency_records")
+}
+
+model ServerStatusHistory {
+  id                      String       @id @default(uuid()) @db.Uuid
+  serverId                String       @db.Uuid
+  actorUserId             String?      @db.Uuid
+  previousStatus          ServerStatus
+  newStatus               ServerStatus
+  reason                  String
+  infrastructureConfirmed Boolean      @default(false)
+  createdAt               DateTime     @default(now()) @db.Timestamptz(6)
+
+  server    Server @relation(fields: [serverId], references: [id], onDelete: Restrict)
+  actorUser User?  @relation("ServerStatusChangedBy", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([serverId, createdAt])
+  @@map("server_status_history")
 }
 
 model ServerMetric {

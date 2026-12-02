@@ -249,6 +249,27 @@ export const customerMutationRateLimiter = createRateLimiter({
   message: 'Too many update requests. Please wait before trying again.',
 });
 
+export const customerCredentialRevealRateLimiter = createRateLimiter({
+  name: 'customer_credential_reveal',
+  windowMs: FIFTEEN_MINUTES,
+  max: 5,
+  keyGenerator: (req) => {
+    const userPart = req.auth?.userId ? `customer:${req.auth.userId}` : req.ip || 'unknown';
+    const serverId = typeof req.params?.serverId === 'string' ? req.params.serverId : 'unknown';
+    return `${userPart}:server:${serverId}`;
+  },
+  message: 'Too many credential reveal attempts for this server. Please try again later.',
+});
+
+export const adminProvisioningRateLimiter = createRateLimiter({
+  name: 'admin_provisioning',
+  windowMs: ONE_MINUTE,
+  max: 30,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `owner:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many provisioning requests. Please slow down.',
+});
+
 /**
  * Resets in-memory rate-limit counters strictly in test environment.
  */

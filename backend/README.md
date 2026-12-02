@@ -84,8 +84,9 @@ If the owner's authenticator secret and single-use recovery codes are unavailabl
 - `GET /api/admin/payments`, `GET /api/admin/payments/:paymentId`, `GET /api/admin/payments/summary` — Owner MFA-protected payment reconciliation & analytics
 - `GET /api/admin/dashboard/summary`, `/api/admin/customers/*`, `/api/admin/orders/*`, `/api/admin/servers/*`, `/api/admin/invoices/*`, `/api/admin/providers/*`, `/api/admin/analytics/*`, `/api/admin/activity-logs/*`, `/api/admin/settings` — Phase 7 Owner Admin Portal APIs
 - `GET /api/customer/dashboard/summary`, `/api/customer/servers/*`, `/api/customer/subscriptions/*`, `/api/customer/invoices/*`, `/api/customer/profile`, `/api/customer/security/sessions/*`, `/api/customer/activity` — Phase 8 Customer Dashboard APIs
+- `GET/POST /api/admin/provisioning/*`, `PATCH /api/admin/servers/:serverId`, `PATCH /api/admin/servers/:serverId/status`, `POST /api/customer/servers/:serverId/credentials/reveal` — Phase 9 Manual VPS Provisioning & One-Time Credential Delivery APIs
 
-See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup, [docs/phase7-admin-portal.md](../docs/phase7-admin-portal.md) for the Phase 7 Owner Admin Portal API reference, and [docs/phase8-customer-dashboard.md](../docs/phase8-customer-dashboard.md) for the Phase 8 Customer Dashboard API reference.
+See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup, [docs/phase7-admin-portal.md](../docs/phase7-admin-portal.md) for the Phase 7 Owner Admin Portal API reference, [docs/phase8-customer-dashboard.md](../docs/phase8-customer-dashboard.md) for the Phase 8 Customer Dashboard API reference, and [docs/phase9-manual-provisioning.md](../docs/phase9-manual-provisioning.md) for Phase 9 manual provisioning, credential encryption, and isolated testing.
 
 ## Isolated Webhook Testing (Port 5002 + `rajbull_vps_test`)
 
@@ -109,4 +110,26 @@ Synthetic Postman webhook tests run against a dedicated backend instance on **`1
    ```bash
    cd backend
    npm run webhook:test:cleanup
+   ```
+
+## Isolated Provisioning Testing (Port 5003 + `rajbull_vps_test`)
+
+Manual provisioning Postman tests can run against an isolated backend instance on **`127.0.0.1:5003`** connected exclusively to **`rajbull_vps_test`** (`TEST_DATABASE_URL`):
+
+1. Configure a distinct `VPS_CREDENTIAL_ENCRYPTION_KEY` in `backend/.env` (`openssl rand -hex 32`).
+2. Seed disposable provisioning fixtures in `rajbull_vps_test`:
+   ```bash
+   cd backend
+   npm run provisioning:test:seed
+   ```
+3. Start the isolated provisioning test server on port `5003`:
+   ```bash
+   cd backend
+   npm run provisioning:test:server
+   ```
+4. Import [docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json](../docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json) with `base_url = http://127.0.0.1:5003/api`.
+5. Clean up disposable fixtures when finished:
+   ```bash
+   cd backend
+   npm run provisioning:test:cleanup
    ```

@@ -30,6 +30,12 @@ const envSchema = z
     SESSION_SECRET: z.string().min(32).optional(),
     MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
     MFA_ENCRYPTION_KEY_VERSION: z.coerce.number().int().positive().default(1),
+    VPS_CREDENTIAL_ENCRYPTION_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+    VPS_CREDENTIAL_ENCRYPTION_KEY_VERSION: z.coerce.number().int().positive().default(1),
 
     CUSTOMER_SESSION_ABSOLUTE_MS: z.coerce
       .number()

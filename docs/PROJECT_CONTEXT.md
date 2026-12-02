@@ -12,3 +12,5 @@
 - **Development DB:** `rajbull_vps` (never reset by automated tests).
 - **Isolated Integration Test DB:** `rajbull_vps_test` (`TEST_DATABASE_URL`, cleaned strictly between test runs).
 - **Isolated Synthetic Webhook Test Server:** Port `5002` against `rajbull_vps_test` (`npm run webhook:test:server`).
+- **Isolated Manual Provisioning Test Server:** Port `5003` against `rajbull_vps_test` (`npm run provisioning:test:server`).
+- **VPS Credential Encryption:** Dedicated `VPS_CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM bound via `serverId` AAD, distinct from `SESSION_SECRET` and `MFA_ENCRYPTION_KEY`) for one-time customer credential reveal.

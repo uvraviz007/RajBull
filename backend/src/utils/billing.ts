@@ -60,3 +60,57 @@ export function computeTaxPaise(taxableAmountPaise: number, taxRateBps: number):
   }
   return Math.round((taxableAmountPaise * taxRateBps) / 10000);
 }
+
+/**
+ * Adds exact calendar months in UTC while clamping end-of-month overflow
+ * (e.g., Jan 31 + 1 month -> Feb 28/29 UTC) instead of naive fixed-day heuristics.
+ */
+export function addUtcCalendarMonths(anchorDate: Date, months: number): Date {
+  const year = anchorDate.getUTCFullYear();
+  const month = anchorDate.getUTCMonth();
+  const day = anchorDate.getUTCDate();
+
+  const totalMonths = month + months;
+  const targetYear = year + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+
+  const daysInTargetMonth = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0),
+  ).getUTCDate();
+  const clampedDay = Math.min(day, daysInTargetMonth);
+
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      clampedDay,
+      anchorDate.getUTCHours(),
+      anchorDate.getUTCMinutes(),
+      anchorDate.getUTCSeconds(),
+      anchorDate.getUTCMilliseconds(),
+    ),
+  );
+}
+
+/**
+ * Computes subscription lifecycle bounds starting from actual provisioning activation timestamp.
+ */
+export function computeSubscriptionPeriod(params: {
+  startDate: Date;
+  billingCycle: BillingCycle;
+}): {
+  startDate: Date;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+  nextRenewalDate: Date;
+} {
+  const months = BILLING_CYCLE_MONTHS[params.billingCycle];
+  const periodEnd = addUtcCalendarMonths(params.startDate, months);
+
+  return {
+    startDate: params.startDate,
+    currentPeriodStart: params.startDate,
+    currentPeriodEnd: periodEnd,
+    nextRenewalDate: periodEnd,
+  };
+}

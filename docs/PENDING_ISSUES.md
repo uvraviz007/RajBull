@@ -9,8 +9,9 @@
 6. **Production Error Sanitization Verification:** Manual end-to-end smoke check under `NODE_ENV=production` ensuring stack traces and internal error details are withheld.
 7. **Full Regression Suite Verification:** Full cross-phase test run prior to production release.
 
-## Phase 8 Deferred Scope & Business Decisions Required
-1. **VPS Upgrade Proration Formula (`PRORATION_POLICY_NOT_DEFINED`):** Decide billing policy for mid-cycle plan upgrades (remaining-day proration, credit carry-forward, or next-cycle switching) before Phase 9+ upgrade checkout is implemented.
+## Phase 8–9 Deferred Scope & Business Decisions Required
+1. **VPS Upgrade Proration Formula (`PRORATION_POLICY_NOT_DEFINED`):** Decide billing policy for mid-cycle plan upgrades (remaining-day proration, credit carry-forward, or next-cycle switching) before automated upgrade checkout is implemented.
 2. **Statutory Tax Invoice / GST Configuration:** Add verified GSTIN, legal entity name, registered address, and applicable tax policy (`DEFAULT_TAX_RATE_BPS`) before issuing statutory GST invoices. Currently invoice PDFs/JSON carry `isTaxInvoice: false`.
 3. **Customer Email Change Verification Flow:** Defer self-service email updates until a token-verified email-change confirmation workflow is designed.
-4. **VPS Provisioning & Live Metrics:** Manual provisioning, credential encryption delivery (`ServerCredential`), power actions, and telemetry belong to Phases 9 and 10.
+4. **Live Server Telemetry, Monitoring & Power Actions:** Scheduled/live CPU, RAM, disk, network telemetry (`ServerMetric`), monitoring activation, and upstream provider automation/power controls belong to Phase 10+.
+5. **Credential Key Rotation CLI Runbook:** Documented in Phase 9 (`VPS_CREDENTIAL_ENCRYPTION_KEY_V<n>` lookup supported in code); add automated bulk re-encryption script if long-lived unrevealed credentials ever need key rotation across versions.

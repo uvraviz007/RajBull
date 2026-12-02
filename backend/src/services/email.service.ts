@@ -205,3 +205,48 @@ export async function sendSecurityNotificationEmail(
     }),
   });
 }
+
+/**
+ * Notifies a customer that their VPS has been manually provisioned.
+ * Strictly omits passwords, private keys, raw reveal tokens, and internal provider notes.
+ */
+export async function sendVpsProvisionedEmail(params: {
+  email: string;
+  fullName: string;
+  orderNumber: string;
+  serverId: string;
+  hostname: string;
+  displayName: string;
+  ipv4Address: string | null;
+  region: string | null;
+  connectionProtocol: string;
+  connectionPort: number;
+}): Promise<boolean> {
+  const baseUrl = env.FRONTEND_URL.replace(/\/$/, '');
+  const portalUrl = `${baseUrl}/dashboard/servers/${encodeURIComponent(params.serverId)}`;
+  const ipLine = params.ipv4Address ?? 'Pending assignment in portal';
+  const regionLine = params.region ?? 'Default region';
+
+  return deliverMail({
+    to: params.email,
+    subject: `Your RAJBULL VPS is Ready (${params.hostname})`,
+    text: `Hello ${params.fullName},\n\nYour VPS for order ${params.orderNumber} has been provisioned and is now active.\n\nServer: ${params.displayName}\nHostname: ${params.hostname}\nIPv4 Address: ${ipLine}\nRegion: ${regionLine}\nAccess Protocol: ${params.connectionProtocol} (Port ${params.connectionPort})\n\nSign in to your RAJBULL VPS portal to view server details and perform your one-time initial credential reveal:\n${portalUrl}\n\nFor security, credentials are never sent by email.`,
+    html: buildBrandEmailHtml({
+      title: 'Your VPS Is Ready',
+      greetingName: params.fullName,
+      bodyHtml: `<p>Your VPS for order <strong>${escapeHtml(params.orderNumber)}</strong> has been provisioned and activated.</p>
+<ul style="padding-left:18px;margin:12px 0;">
+  <li><strong>Server:</strong> ${escapeHtml(params.displayName)}</li>
+  <li><strong>Hostname:</strong> ${escapeHtml(params.hostname)}</li>
+  <li><strong>IPv4 Address:</strong> ${escapeHtml(ipLine)}</li>
+  <li><strong>Region:</strong> ${escapeHtml(regionLine)}</li>
+  <li><strong>Protocol / Port:</strong> ${escapeHtml(params.connectionProtocol)} / ${params.connectionPort}</li>
+</ul>
+<p>Sign in to your customer portal to securely reveal your initial access details using the one-time credential reveal workflow.</p>`,
+      actionLabel: 'Open Server Portal',
+      actionUrl: portalUrl,
+      footerNote:
+        'For your security, RAJBULL VPS never sends server passwords or secret tokens over email.',
+    }),
+  });
+}

@@ -37,9 +37,19 @@ import {
   updateAdminProviderController,
 } from '../controllers/adminProvider.controller.js';
 import {
+  getProvisioningOrderDetailController,
+  getProvisioningQueueController,
+  getProvisioningSummaryController,
+  markProvisioningFailedController,
+  provisionOrderController,
+  retryProvisioningController,
+} from '../controllers/adminProvisioning.controller.js';
+import {
   getAdminServerDetail,
   getAdminServers,
   getAdminServersSummaryController,
+  patchAdminServerController,
+  patchAdminServerStatusController,
 } from '../controllers/adminServer.controller.js';
 import {
   getAdminSettingsController,
@@ -49,6 +59,7 @@ import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireCsrf } from '../middleware/csrf.middleware.js';
 import {
   adminMutationRateLimiter,
+  adminProvisioningRateLimiter,
   adminReadRateLimiter,
 } from '../middleware/rateLimit.middleware.js';
 import { requireMfa, requireOwner } from '../middleware/role.middleware.js';
@@ -68,6 +79,14 @@ const adminMutationGuard = [
   requireMfa,
   requireCsrf,
   adminMutationRateLimiter,
+];
+
+const adminProvisioningMutationGuard = [
+  requireAuth,
+  requireOwner,
+  requireMfa,
+  requireCsrf,
+  adminProvisioningRateLimiter,
 ];
 
 // 1. Admin Dashboard
@@ -107,7 +126,7 @@ adminPortalRoutes.get(
 adminPortalRoutes.get('/orders', ...adminReadGuard, getAdminOrders);
 adminPortalRoutes.get('/orders/:orderId', ...adminReadGuard, getAdminOrderDetail);
 
-// 4. VPS Inventory (Read-Only)
+// 4. VPS Inventory & Lifecycle Management
 adminPortalRoutes.get(
   '/servers/summary',
   ...adminReadGuard,
@@ -115,6 +134,48 @@ adminPortalRoutes.get(
 );
 adminPortalRoutes.get('/servers', ...adminReadGuard, getAdminServers);
 adminPortalRoutes.get('/servers/:serverId', ...adminReadGuard, getAdminServerDetail);
+adminPortalRoutes.patch(
+  '/servers/:serverId',
+  ...adminMutationGuard,
+  patchAdminServerController,
+);
+adminPortalRoutes.patch(
+  '/servers/:serverId/status',
+  ...adminMutationGuard,
+  patchAdminServerStatusController,
+);
+
+// 5. Manual VPS Provisioning Queue & Execution
+adminPortalRoutes.get(
+  '/provisioning/summary',
+  ...adminReadGuard,
+  getProvisioningSummaryController,
+);
+adminPortalRoutes.get(
+  '/provisioning/queue',
+  ...adminReadGuard,
+  getProvisioningQueueController,
+);
+adminPortalRoutes.get(
+  '/provisioning/orders/:orderId',
+  ...adminReadGuard,
+  getProvisioningOrderDetailController,
+);
+adminPortalRoutes.post(
+  '/provisioning/orders/:orderId/provision',
+  ...adminProvisioningMutationGuard,
+  provisionOrderController,
+);
+adminPortalRoutes.post(
+  '/provisioning/orders/:orderId/failure',
+  ...adminProvisioningMutationGuard,
+  markProvisioningFailedController,
+);
+adminPortalRoutes.post(
+  '/provisioning/orders/:orderId/retry',
+  ...adminProvisioningMutationGuard,
+  retryProvisioningController,
+);
 
 // 6. Invoice Management (Read-Only; Payments already in adminPayment.routes.ts)
 adminPortalRoutes.get('/invoices', ...adminReadGuard, getAdminInvoices);
