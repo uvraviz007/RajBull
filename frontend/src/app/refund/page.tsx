@@ -29,9 +29,8 @@ export default function RefundPage() {
           >
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
-              This page is a structural draft created during Phase 2 development. No refund
-              or cancellation guarantees are finalized until approved by the platform owner
-              and legal counsel.
+              This page is a structural draft. No refund or cancellation guarantees are
+              finalized until approved by the platform owner and legal counsel.
             </span>
           </div>
         </div>
@@ -43,10 +42,9 @@ export default function RefundPage() {
                 1. Policy Status (Draft)
               </h2>
               <p>
-                RAJBULL VPS is currently in development and does not accept live orders or
-                payments. Exact refund eligibility windows, exceptions for manually
-                provisioned servers, and Razorpay settlement timelines will be defined
-                before production launch.
+                Exact refund eligibility windows, exceptions for manually provisioned servers,
+                and Razorpay settlement timelines must be reviewed and approved by the
+                platform owner before production launch.
               </p>
             </section>
 

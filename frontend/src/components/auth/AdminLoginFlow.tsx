@@ -62,14 +62,16 @@ export function AdminLoginFlow() {
           data?: { otpauthUri: string; manualEntryKey: string };
         }>("/admin/auth/mfa/enroll/start");
 
-        if (enrollRes.data?.otpauthUri) {
-          const dataUrl = await QRCode.toDataURL(enrollRes.data.otpauthUri, {
-            width: 220,
-            margin: 1,
-          });
-          setQrDataUrl(dataUrl);
-          setManualKey(enrollRes.data.manualEntryKey);
+        if (!enrollRes.data?.otpauthUri) {
+          setErrorMessage("MFA setup details could not be initialized. Please retry.");
+          return;
         }
+        const dataUrl = await QRCode.toDataURL(enrollRes.data.otpauthUri, {
+          width: 220,
+          margin: 1,
+        });
+        setQrDataUrl(dataUrl);
+        setManualKey(enrollRes.data.manualEntryKey);
         setStep("mfa_enroll");
       } else {
         setStep("mfa_verify");

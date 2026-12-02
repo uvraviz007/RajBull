@@ -20,7 +20,7 @@ export const faqs: FaqItem[] = [
     category: "general",
     question: "How do I purchase a VPS?",
     answer:
-      "Select a Linux or Windows plan from the Pricing or product pages, review your chosen operating system and monthly summary on the checkout review page, and complete your order once account authentication and Razorpay checkout are enabled in upcoming platform phases.",
+      "Select a Linux or Windows plan from the Pricing or product pages, choose your operating system and billing cycle, sign in with a verified customer account, confirm your order, and complete INR payment through Razorpay Checkout.",
   },
   {
     id: "how-activated",
@@ -34,49 +34,49 @@ export const faqs: FaqItem[] = [
     category: "general",
     question: "Can I upgrade my VPS plan?",
     answer:
-      "Flexible plan tiers are part of the platform roadmap. Exact upgrade workflows, eligibility, and billing adjustments are being finalized and will be documented prior to production launch.",
+      "Once your server is active, your dashboard shows eligible higher-tier upgrade options and server-calculated upgrade quotes so you can evaluate resource jumps before requesting migration.",
   },
   {
     id: "how-renewals",
     category: "general",
     question: "How do VPS renewals work?",
     answer:
-      "Plans are structured around clear monthly billing cycles. Renewal schedules, reminder notifications, and billing terms will be managed through the upcoming client dashboard and finalized policy documentation.",
+      "Plans are structured around clear Monthly, Quarterly, Half-Yearly, and Yearly billing cycles tracked through Subscriptions in your client dashboard.",
   },
   {
     id: "payment-methods",
     category: "general",
     question: "Which payment methods will be available?",
     answer:
-      "RAJBULL VPS plans to integrate Razorpay for INR (₹) payments in an upcoming phase. Supported payment methods will follow the enabled Razorpay checkout configuration at launch.",
+      "RAJBULL VPS integrates Razorpay for INR (₹) payments. Available payment methods depend on the active Razorpay checkout configuration.",
   },
   {
     id: "linux-ssh-access",
     category: "linux",
     question: "How will I access my Linux VPS after provisioning?",
     answer:
-      "Once your Linux VPS is manually provisioned, connection details (such as IP address and initial access credentials) will be made available through your client dashboard so you can connect via SSH.",
+      "Once your Linux VPS is manually provisioned, the IP address, SSH port, username, and a one-time encrypted credential reveal action become available inside your client dashboard.",
   },
   {
     id: "linux-os-selection",
     category: "linux",
-    question: "Which Linux distributions are planned?",
+    question: "Which Linux distributions are available?",
     answer:
-      "Proposed Linux options include Ubuntu, Debian, AlmaLinux, Rocky Linux, and CentOS Stream. Final supported templates and version tags will be confirmed before production launch.",
+      "Active Linux distributions are loaded live from the RAJBULL VPS catalog during plan configuration, including supported releases of Ubuntu, Debian, AlmaLinux, and Rocky Linux.",
   },
   {
     id: "windows-rdp-access",
     category: "windows",
     question: "How will I connect to a Windows VPS?",
     answer:
-      "After manual provisioning is complete, Windows VPS servers are accessed using standard Remote Desktop Protocol (RDP) clients with the server details provided in your client dashboard.",
+      "After manual provisioning is complete, Windows VPS servers are accessed using Remote Desktop Protocol (RDP) on your assigned IP and port using the one-time credentials revealed inside your client dashboard.",
   },
   {
     id: "windows-licensing",
     category: "windows",
-    question: "Is Windows Server licensing included in sample pricing?",
+    question: "How is Windows Server licensing priced?",
     answer:
-      "No. Sample Windows VPS prices shown during development are placeholders only. Windows Server edition availability and licensing terms must be confirmed before production launch.",
+      "Any applicable OS license modifier is shown transparently in INR (₹) when you select a Windows Server edition during plan configuration and included in your immutable order quote before payment.",
   },
 ];
 

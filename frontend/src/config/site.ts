@@ -10,7 +10,7 @@ export const siteConfig = {
     symbol: "₹",
     locale: "en-IN",
   },
-  copyright: `© ${new Date().getFullYear()} RAJBULL VPS. All rights reserved.`,
+  copyright: "© RAJBULL VPS. All rights reserved.",
   primaryNav: [
     { label: "Home", href: "/" },
     { label: "Linux VPS", href: "/linux-vps" },
@@ -28,7 +28,7 @@ export const siteConfig = {
       { label: "Linux VPS", href: "/linux-vps" },
       { label: "Windows VPS", href: "/windows-vps" },
       { label: "VPS Pricing", href: "/pricing" },
-      { label: "Order Review", href: "/checkout" },
+      { label: "Order History", href: "/orders" },
     ] satisfies NavItem[],
     company: [
       { label: "About Us", href: "/about" },

@@ -33,9 +33,16 @@ export function OwnerPortalPanel() {
     setLoggingOut(true);
     try {
       await apiClient.post("/admin/auth/logout");
-      setInMemoryCsrfToken(null);
+      setInMemoryCsrfToken(null, "admin");
       router.push("/admin/login");
       router.refresh();
+    } catch (error) {
+      addToast({
+        variant: "error",
+        title: "Logout failed",
+        description:
+          error instanceof ApiClientError ? error.message : "Unable to end owner session.",
+      });
     } finally {
       setLoggingOut(false);
     }
@@ -44,6 +51,10 @@ export function OwnerPortalPanel() {
   const handleRegenerateCodes = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setRegenError(null);
+    if (!/^\d{6}$/.test(regenCode.trim())) {
+      setRegenError("Enter your current 6-digit authenticator code.");
+      return;
+    }
     setRegenerating(true);
     try {
       const res = await apiClient.post<{
@@ -69,6 +80,18 @@ export function OwnerPortalPanel() {
   const handleChangeOwnerPassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setPwError(null);
+    if (!currentPassword || newPassword.length < 12) {
+      setPwError("Enter current password and a new password of at least 12 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError("New password and confirmation do not match.");
+      return;
+    }
+    if (!/^\d{6}$/.test(pwMfaCode.trim())) {
+      setPwError("Enter a live 6-digit TOTP code.");
+      return;
+    }
     setChangingPw(true);
     try {
       await apiClient.post("/admin/auth/change-password", {
@@ -77,7 +100,7 @@ export function OwnerPortalPanel() {
         confirmPassword,
         mfaCode: pwMfaCode.trim(),
       });
-      setInMemoryCsrfToken(null);
+      setInMemoryCsrfToken(null, "admin");
       addToast({
         variant: "success",
         title: "Owner password updated",
@@ -121,7 +144,7 @@ export function OwnerPortalPanel() {
           </CardHeader>
           <CardContent className="space-y-4">
             {regenError && <ErrorMessage title="Action failed" message={regenError} />}
-            <form onSubmit={handleRegenerateCodes} className="space-y-4">
+            <form onSubmit={handleRegenerateCodes} noValidate className="space-y-4">
               <Input
                 label="6-digit authenticator code"
                 type="text"
@@ -158,7 +181,7 @@ export function OwnerPortalPanel() {
           </CardHeader>
           <CardContent className="space-y-4">
             {pwError && <ErrorMessage title="Update failed" message={pwError} />}
-            <form onSubmit={handleChangeOwnerPassword} className="space-y-3">
+            <form onSubmit={handleChangeOwnerPassword} noValidate className="space-y-3">
               <Input
                 label="Current password"
                 type="password"

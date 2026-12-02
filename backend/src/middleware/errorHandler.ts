@@ -12,16 +12,27 @@ interface ErrorResponse {
   stack?: string;
 }
 
+function isPrismaInternalError(err: unknown): boolean {
+  return (
+    err instanceof Prisma.PrismaClientKnownRequestError ||
+    err instanceof Prisma.PrismaClientUnknownRequestError ||
+    err instanceof Prisma.PrismaClientValidationError ||
+    err instanceof Prisma.PrismaClientInitializationError ||
+    err instanceof Prisma.PrismaClientRustPanicError
+  );
+}
+
 /**
  * Centralized Express error-handling middleware.
- * Never leaks database internals, secrets, or stack traces in production.
+ * Strictly withholds database internals, filesystem paths, secrets, and stack traces in production.
  */
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
+  const isProduction = env.NODE_ENV === 'production';
   let statusCode = 500;
   let message = 'Internal server error';
   let code = 'INTERNAL_ERROR';
@@ -29,8 +40,11 @@ export function errorHandler(
 
   if (err instanceof AppError) {
     statusCode = err.statusCode;
-    message = err.message;
     code = err.code;
+    message =
+      isProduction && statusCode >= 500 && statusCode !== 503
+        ? 'Internal server error'
+        : err.message;
     details = err.details;
   } else if (err instanceof ZodError) {
     statusCode = 400;
@@ -47,6 +61,10 @@ export function errorHandler(
       message = 'Internal server error';
       code = 'DATABASE_ERROR';
     }
+  } else if (isPrismaInternalError(err)) {
+    statusCode = 500;
+    message = 'Internal server error';
+    code = 'DATABASE_ERROR';
   } else if (
     err instanceof SyntaxError &&
     'status' in err &&
@@ -56,7 +74,18 @@ export function errorHandler(
     message = 'Invalid JSON payload';
     code = 'INVALID_JSON';
   } else if (err instanceof Error) {
-    message = env.NODE_ENV === 'production' ? 'Internal server error' : err.message;
+    message = isProduction ? 'Internal server error' : err.message;
+  }
+
+  if (statusCode >= 500) {
+    console.error('[errorHandler]', {
+      requestId: req.requestId ?? null,
+      method: req.method,
+      path: req.originalUrl?.split('?')[0] ?? req.path,
+      statusCode,
+      code,
+      errorName: err instanceof Error ? err.name : typeof err,
+    });
   }
 
   const response: ErrorResponse = {
@@ -65,11 +94,14 @@ export function errorHandler(
     code,
   };
 
-  if (details !== undefined && env.NODE_ENV !== 'production') {
+  if (
+    details !== undefined &&
+    (!isProduction || statusCode < 500)
+  ) {
     response.details = details;
   }
 
-  if (env.NODE_ENV !== 'production' && err instanceof Error && err.stack) {
+  if (!isProduction && err instanceof Error && err.stack) {
     response.stack = err.stack;
   }
 

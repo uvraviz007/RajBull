@@ -2,28 +2,33 @@ import type { NextConfig } from "next";
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
-let apiOrigin = "";
+let apiOrigin = "http://localhost:5001";
 try {
   if (process.env.NEXT_PUBLIC_API_URL) {
     apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL).origin;
   }
 } catch {
-  apiOrigin = "";
+  apiOrigin = "http://localhost:5001";
 }
 
 const connectSources = [
   "'self'",
-  ...(apiOrigin ? [apiOrigin] : []),
-  ...(isDevelopment ? ["ws://localhost:*", "http://localhost:*", "http://127.0.0.1:*"] : []),
+  apiOrigin,
+  "https://api.razorpay.com",
+  "https://lumberjack.razorpay.com",
+  ...(isDevelopment
+    ? ["ws://localhost:*", "http://localhost:*", "http://127.0.0.1:*"]
+    : []),
 ].join(" ");
 
 const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   `connect-src ${connectSources}`,
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

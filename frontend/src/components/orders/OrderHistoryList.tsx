@@ -22,8 +22,10 @@ function getOrderStatusVariant(status: OrderStatus) {
   switch (status) {
     case "ACTIVE":
     case "PAID":
+    case "FULFILLED":
       return "success" as const;
     case "PENDING_PAYMENT":
+    case "AWAITING_PROVISIONING":
     case "PROVISIONING":
       return "warning" as const;
     case "CANCELLED":
@@ -108,6 +110,15 @@ export function OrderHistoryList() {
     );
   }
 
+  if (user.role !== "CUSTOMER") {
+    return (
+      <ErrorMessage
+        title="Customer account required"
+        message="Order history is only available when signed in with a customer account."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Status Tabs */}
@@ -117,8 +128,12 @@ export function OrderHistoryList() {
             [
               { value: "ALL", label: "All Orders" },
               { value: "PENDING_PAYMENT", label: "Pending Payment" },
+              { value: "PAID", label: "Paid" },
+              { value: "AWAITING_PROVISIONING", label: "Awaiting Provisioning" },
               { value: "PROVISIONING", label: "Provisioning" },
+              { value: "FULFILLED", label: "Fulfilled" },
               { value: "ACTIVE", label: "Active" },
+              { value: "FAILED", label: "Failed" },
               { value: "CANCELLED", label: "Cancelled" },
             ] as const
           ).map((tab) => {

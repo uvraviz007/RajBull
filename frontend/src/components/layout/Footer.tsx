@@ -79,7 +79,7 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/15 pt-6 text-xs text-[var(--text-on-dark-muted)] sm:flex-row sm:items-center">
           <p>{siteConfig.copyright}</p>
-          <p>Pricing displayed in INR (₹). Sample catalog & manual provisioning workflow.</p>
+          <p>Pricing displayed in INR (₹). Manual owner-verified VPS provisioning workflow.</p>
         </div>
       </Container>
     </footer>

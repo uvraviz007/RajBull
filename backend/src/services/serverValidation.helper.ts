@@ -27,6 +27,14 @@ export function resolveDefaultConnectionSettings(
   const defaultPort = protocol === ConnectionProtocol.RDP ? 3389 : 22;
   const port = requestedPort ?? defaultPort;
 
+  if (protocol === ConnectionProtocol.RDP && port === 22) {
+    throw new AppError(
+      'RDP connection protocol cannot use standard SSH port 22. Omit connectionPort to use default 3389 or provide an explicit RDP port.',
+      400,
+      'INVALID_CONNECTION_PORT',
+    );
+  }
+
   return {
     connectionProtocol: protocol,
     connectionPort: port,

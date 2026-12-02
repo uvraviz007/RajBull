@@ -22,12 +22,11 @@ import { FeatureCard } from "@/components/ui/FeatureCard";
 import { DynamicPlanGrid } from "@/components/pricing/DynamicPlanGrid";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getFaqsByCategory } from "@/data/faqs";
-import { getOperatingSystemsByFamily } from "@/data/operating-systems";
 
 export const metadata: Metadata = {
   title: "Windows VPS Hosting",
   description:
-    "Explore sample Windows VPS plans in INR (₹) for Windows applications and compatible Remote Desktop workloads on RAJBULL VPS.",
+    "Explore live Windows VPS plans in INR (₹) for Windows applications and compatible Remote Desktop workloads on RAJBULL VPS.",
 };
 
 const WINDOWS_USE_CASES = [
@@ -55,7 +54,6 @@ const WINDOWS_USE_CASES = [
 ];
 
 export default function WindowsVpsPage() {
-  const windowsOses = getOperatingSystemsByFamily("windows");
   const windowsFaqs = [
     ...getFaqsByCategory("windows"),
     ...getFaqsByCategory("general").slice(0, 3),
@@ -111,9 +109,9 @@ export default function WindowsVpsPage() {
       <section id="windows-plans" className="py-16 sm:py-20">
         <Container>
           <SectionHeading
-            eyebrow="Sample Windows Plans"
+            eyebrow="Windows Compute Tiers"
             title="Windows VPS Plans in INR (₹)"
-            description="Sample Windows tiers sized for RDP sessions and Windows Server workloads."
+            description="Active Windows Server tiers sized for Remote Desktop (RDP) sessions and Windows workloads."
           />
 
           <div className="mx-auto mt-6 max-w-3xl space-y-3">
@@ -124,7 +122,7 @@ export default function WindowsVpsPage() {
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 Live INR pricing loaded directly from the RAJBULL VPS catalog. Windows Server
-                licensing applies where indicated during OS selection.
+                license modifiers are shown explicitly during OS selection.
               </span>
             </div>
 
@@ -134,9 +132,9 @@ export default function WindowsVpsPage() {
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                <strong>Licensing Notice:</strong> Windows Server licensing terms and
-                supported editions are not finalized and are not claimed as included in
-                sample pricing. Both must be confirmed prior to production launch.
+                <strong>Licensing Notice:</strong> Applicable Windows Server licensing terms and
+                available OS editions depend on the configured catalog templates and owner
+                provisioning agreement prior to public launch.
               </span>
             </div>
           </div>
@@ -153,9 +151,9 @@ export default function WindowsVpsPage() {
       </section>
 
       <OperatingSystemsSection
-        items={windowsOses}
-        title="Windows Server Options (Confirmation Required)"
-        description="Windows Server editions and licensing model must be finalized with infrastructure providers before production availability."
+        family="WINDOWS"
+        title="Supported Windows Server Templates"
+        description="Active Windows Server OS templates loaded from the catalog, including any applicable OS license modifiers."
       />
 
       <section className="py-16 sm:py-20">
@@ -211,7 +209,7 @@ export default function WindowsVpsPage() {
 
       <CtaSection
         title="Compare Windows &amp; Linux VPS Options"
-        description="Review all available sample configurations on the pricing comparison page."
+        description="Review all active configurations on the pricing comparison page."
         buttonLabel="View Windows Pricing"
         href="/pricing?category=windows"
       />

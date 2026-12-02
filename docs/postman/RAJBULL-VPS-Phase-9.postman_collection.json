@@ -259,7 +259,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"connectionProtocol\": \"SSH\",\n  \"connectionPort\": 22,\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman\"\n}"
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman (protocol & port auto-defaulted by OS)\"\n}"
             },
             "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}/provision"
           }
@@ -289,7 +289,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"connectionProtocol\": \"SSH\",\n  \"connectionPort\": 22,\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman\"\n}"
+              "raw": "{\n  \"providerId\": \"{{provider_id}}\",\n  \"providerServerId\": \"vm-pm-1001\",\n  \"region\": \"IN-BOM\",\n  \"displayName\": \"Production App VPS\",\n  \"hostname\": \"app-pm-01.example.com\",\n  \"ipv4Address\": \"203.0.113.101\",\n  \"ipv6Address\": \"2001:db8::101\",\n  \"authenticationMethod\": \"PASSWORD\",\n  \"username\": \"root\",\n  \"initialPassword\": \"{{initial_vps_password}}\",\n  \"internalNotes\": \"Provisioned manually via Postman (protocol & port auto-defaulted by OS)\"\n}"
             },
             "url": "{{base_url}}/admin/provisioning/orders/{{order_id}}/provision"
           }

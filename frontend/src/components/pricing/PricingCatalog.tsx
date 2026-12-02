@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpDown, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -28,42 +29,37 @@ type CategoryFilter = "ALL" | ProductType;
 type AvailabilityFilter = "ALL" | PlanAvailabilityStatus;
 type SortOption = "displayOrder:asc" | "price:asc" | "price:desc" | "cpu:desc" | "ram:desc";
 
+function parseCategoryParam(raw: string | null): CategoryFilter {
+  const normalized = raw?.trim().toUpperCase();
+  if (normalized === "LINUX" || normalized === "WINDOWS") {
+    return normalized;
+  }
+  return "ALL";
+}
+
 export function PricingCatalog() {
-  const [category, setCategory] = useState<CategoryFilter>("ALL");
+  const searchParams = useSearchParams();
+  const urlCategoryParam = searchParams.get("category");
+
+  const [categoryOverride, setCategoryOverride] = useState<{
+    url: string | null;
+    value: CategoryFilter;
+  } | null>(null);
+  const category = useMemo<CategoryFilter>(
+    () =>
+      categoryOverride && categoryOverride.url === urlCategoryParam
+        ? categoryOverride.value
+        : parseCategoryParam(urlCategoryParam),
+    [categoryOverride, urlCategoryParam],
+  );
   const [availability, setAvailability] = useState<AvailabilityFilter>("ALL");
   const [billingCycle, setBillingCycle] = useState<BillingCycleCode>("MONTHLY");
   const [sortOption, setSortOption] = useState<SortOption>("displayOrder:asc");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const [plans, setPlans] = useState<ApiPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const loadCatalog = useCallback(async () => {
-    const [sortBy, sortOrder] = sortOption.split(":") as [
-      "displayOrder" | "price" | "cpu" | "ram" | "storage",
-      "asc" | "desc",
-    ];
-    try {
-      const result = await fetchPlans({
-        category: category === "ALL" ? undefined : category,
-        availability: availability === "ALL" ? undefined : availability,
-        billingCycle,
-        sortBy,
-        sortOrder,
-        limit: 50,
-      });
-      setPlans(result.plans);
-      setError(null);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load live VPS plans from the server.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [category, availability, billingCycle, sortOption]);
 
   useEffect(() => {
     let active = true;
@@ -99,11 +95,11 @@ export function PricingCatalog() {
     return () => {
       active = false;
     };
-  }, [category, availability, billingCycle, sortOption]);
+  }, [category, availability, billingCycle, sortOption, refreshKey]);
 
   const handleCategoryChange = (next: CategoryFilter) => {
     setLoading(true);
-    setCategory(next);
+    setCategoryOverride({ url: urlCategoryParam, value: next });
   };
 
   const handleBillingCycleChange = (next: BillingCycleCode) => {
@@ -124,7 +120,7 @@ export function PricingCatalog() {
   const handleRetry = () => {
     setError(null);
     setLoading(true);
-    void loadCatalog();
+    setRefreshKey((k) => k + 1);
   };
 
   return (
@@ -275,7 +271,7 @@ export function PricingCatalog() {
               size="sm"
               onClick={() => {
                 setLoading(true);
-                setCategory("ALL");
+                setCategoryOverride({ url: urlCategoryParam, value: "ALL" });
                 setAvailability("ALL");
               }}
             >
@@ -295,7 +291,7 @@ export function PricingCatalog() {
           </div>
 
           {/* Live Comparison Table */}
-          <div className="space-y-4 pt-4">
+          <div id="compare-plans" className="scroll-mt-24 space-y-4 pt-4">
             <h2 className="text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
               Side-by-Side Specification Comparison
             </h2>

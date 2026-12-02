@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 export const metadata: Metadata = {
   title: "VPS Pricing & Plan Comparison",
   description:
-    "Compare sample Linux VPS and Windows VPS plans in INR (₹) on RAJBULL VPS, including vCPU, RAM, NVMe storage, and monthly billing.",
+    "Compare live Linux VPS and Windows VPS plans in INR (₹) on RAJBULL VPS, including vCPU, RAM, NVMe storage, and multi-cycle billing.",
 };
 
 function PricingSkeleton() {
@@ -36,7 +36,7 @@ export default function PricingPage() {
           as="h1"
           eyebrow="Transparent INR Pricing"
           title="Linux &amp; Windows VPS Pricing"
-          description="Filter by operating system category, inspect hardware allocations, and select a sample plan to preview checkout."
+          description="Filter by operating system category, inspect hardware allocations, and configure a plan for checkout."
           align="left"
           className="mb-10 max-w-none"
         />

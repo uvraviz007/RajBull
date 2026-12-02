@@ -3,10 +3,11 @@
 ## Overview
 **RAJBULL VPS** is a third-party Linux and Windows VPS hosting and reselling platform.
 
-- **Frontend:** Next.js (App Router), React, TypeScript, Tailwind CSS (located in `frontend/`).
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide React, Recharts (located in `frontend/`, dev port `3000`, configured via `frontend/.env.local` -> `NEXT_PUBLIC_API_URL=http://localhost:5001/api`, CSP allowing Razorpay Checkout SDK/frames).
 - **Backend:** Node.js, Express.js, TypeScript, Prisma ORM v7, PostgreSQL 16, Zod (located in `backend/`, dev port `5001`).
-- **Authentication & Security:** Database-backed opaque HTTP-only session cookies (`rb_customer_session` for customers, `rb_owner_session` for owner), Argon2id password hashing, AES-256-GCM encrypted Owner TOTP MFA + recovery codes, signed double-submit CSRF tokens (`rb_csrf_seed` + `X-CSRF-Token`), Origin/Referer allowlist, append-only PostgreSQL `audit_logs` trigger, and endpoint rate limiters.
-- **Payments:** Razorpay test/integration backend (INR integer paise, server-side signature verification, raw-body HMAC webhook reconciliation, idempotency keys).
+- **Authentication & Security:** Database-backed opaque HTTP-only session cookies (`rb_customer_session` for customers, `rb_owner_session` for owner), Argon2id password hashing, AES-256-GCM encrypted Owner TOTP MFA + recovery codes, context-bound signed double-submit CSRF tokens (`rb_csrf_seed` + `X-CSRF-Token`, scoped separately across `/api/auth/csrf` and `/api/admin/auth/csrf` in `apiClient.ts`), Origin/Referer allowlist, append-only PostgreSQL `audit_logs` trigger, and endpoint rate limiters.
+- **Customer & Admin Portals:** Full Next.js UI across `/checkout`, `/orders`, `/orders/[id]` (with Razorpay Checkout SDK integration), `/dashboard/*` (`/dashboard`, `/dashboard/servers`, `/dashboard/servers/[id]` with one-time credential reveal & `"Monitoring not configured"` state, `/dashboard/subscriptions`, `/dashboard/invoices` PDF downloads, `/dashboard/profile`, `/dashboard/security`), and `/admin` (Owner MFA-protected workspace covering Overview, Manual Provisioning Queue, Server Inventory & Lifecycle, Customers, Orders/Payments/Invoices, Plans & Providers, Revenue Analytics, Settings/Audit Logs/Security Controls).
+- **Payments:** Razorpay integration (INR integer paise, server-side signature verification, raw-body HMAC webhook reconciliation, idempotency keys).
 
 ## Databases & Isolation
 - **Development DB:** `rajbull_vps` (never reset by automated tests).

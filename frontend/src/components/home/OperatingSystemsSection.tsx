@@ -1,26 +1,60 @@
-import { AlertTriangle, Terminal, Monitor } from "lucide-react";
+"use client";
+
+import { useEffect, useState } from "react";
+import { Info, Monitor, RefreshCw, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Container } from "@/components/ui/Container";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { operatingSystems } from "@/data/operating-systems";
-import type { OperatingSystemOption } from "@/types/vps";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { fetchPublicOperatingSystems, formatPaiseToInr } from "@/services/catalogService";
+import type { ApiOperatingSystem } from "@/types/vps";
 
 export interface OperatingSystemsSectionProps {
-  items?: OperatingSystemOption[];
+  family?: "LINUX" | "WINDOWS";
   title?: string;
   description?: string;
 }
 
 /**
- * Homepage Section 5 (and reusable on product pages):
- * Clean operating system grid distinguishing proposed templates from unconfirmed licensing.
+ * Live catalog-backed Operating System showcase for home and product pages.
  */
 export function OperatingSystemsSection({
-  items = operatingSystems,
-  title = "Planned Operating System Options",
-  description = "Review proposed Linux distributions and Windows Server options. Final OS images and Windows Server licensing will be confirmed prior to production launch.",
+  family,
+  title = "Supported Operating System Templates",
+  description = "Live operating system options available across active RAJBULL VPS plans.",
 }: OperatingSystemsSectionProps) {
+  const [operatingSystems, setOperatingSystems] = useState<ApiOperatingSystem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicOperatingSystems(family)
+      .then((items) => {
+        if (!active) return;
+        setOperatingSystems(items);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load supported operating systems from the server.",
+        );
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [family, refreshKey]);
+
   return (
     <section className="border-y border-[var(--border-default)] bg-[var(--bg-surface)] py-16 sm:py-20">
       <Container>
@@ -30,73 +64,107 @@ export function OperatingSystemsSection({
           description={description}
         />
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((os) => {
-            const requiresConfirmation = os.status === "Confirmation Required";
-            return (
-              <Card key={os.id} className="h-full">
-                <CardContent className="flex h-full flex-col justify-between p-6">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]"
-                          aria-hidden="true"
-                        >
-                          {os.family === "linux" ? (
-                            <Terminal className="h-5 w-5" />
-                          ) : (
-                            <Monitor className="h-5 w-5" />
-                          )}
-                        </div>
-                        <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                          {os.name}
-                        </h3>
-                      </div>
+        {loading && (
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+            {Array.from({ length: family ? 3 : 6 }).map((_, idx) => (
+              <Skeleton key={idx} className="h-44 w-full" />
+            ))}
+          </div>
+        )}
 
-                      <Badge
-                        variant={requiresConfirmation ? "warning" : "neutral"}
-                        size="sm"
-                      >
-                        {os.status}
-                      </Badge>
+        {!loading && error && (
+          <div className="mt-10">
+            <ErrorMessage
+              title="Operating systems unavailable"
+              message={error}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<RefreshCw className="h-4 w-4" />}
+                  onClick={() => {
+                    setLoading(true);
+                    setRefreshKey((k) => k + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            />
+          </div>
+        )}
+
+        {!loading && !error && operatingSystems.length === 0 && (
+          <div className="mt-10">
+            <EmptyState
+              title="No active operating systems found"
+              description="No operating system templates are currently enabled in the catalog."
+            />
+          </div>
+        )}
+
+        {!loading && !error && operatingSystems.length > 0 && (
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {operatingSystems.map((os) => {
+              const isWindows = os.family === "WINDOWS";
+              return (
+                <Card key={os.id} className="h-full">
+                  <CardContent className="flex h-full flex-col justify-between p-6">
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]"
+                            aria-hidden="true"
+                          >
+                            {isWindows ? (
+                              <Monitor className="h-5 w-5" />
+                            ) : (
+                              <Terminal className="h-5 w-5" />
+                            )}
+                          </div>
+                          <div>
+                            <h3 className="text-lg font-bold text-[var(--text-primary)]">
+                              {os.name}
+                            </h3>
+                            <p className="text-xs font-mono text-[var(--text-muted)]">
+                              {os.version} • {os.architecture}
+                            </p>
+                          </div>
+                        </div>
+
+                        <Badge variant={isWindows ? "secondary" : "primary"} size="sm">
+                          {isWindows ? "RDP / Windows" : "SSH / Linux"}
+                        </Badge>
+                      </div>
                     </div>
 
-                    <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-                      {os.note}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 border-t border-[var(--border-default)] pt-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                      Candidate Versions
-                    </p>
-                    <ul className="mt-2 flex flex-wrap gap-1.5">
-                      {os.versions.map((version) => (
-                        <li
-                          key={version}
-                          className="rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-mono text-[var(--text-secondary)]"
-                        >
-                          {version}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-[var(--border-default)] pt-3 text-xs">
+                      <span className="font-medium text-[var(--text-muted)]">
+                        OS License Modifier
+                      </span>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {os.priceModifierPaise > 0
+                          ? `+${formatPaiseToInr(os.priceModifierPaise)}/mo`
+                          : "Included"}
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
 
         <div
           role="note"
-          className="mx-auto mt-8 flex max-w-3xl items-start gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-xs text-[var(--color-warning)] sm:text-sm"
+          className="mx-auto mt-8 flex max-w-3xl items-start gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-4 py-3 text-xs text-[var(--color-info)] sm:text-sm"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            <strong>Pre-Launch Note:</strong> Linux OS templates listed above are proposed
-            options, and Windows Server licensing and available versions must be confirmed
-            before production launch.
+            Operating system availability, architecture, and applicable Windows Server license
+            modifiers are retrieved directly from the live RAJBULL VPS catalog during plan
+            configuration.
           </span>
         </div>
       </Container>

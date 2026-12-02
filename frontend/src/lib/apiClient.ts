@@ -21,15 +21,30 @@ export interface ApiSuccessResponse<T = unknown> {
 const API_BASE_URL =
   (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5001/api").replace(/\/$/, "");
 
-// Kept strictly in memory (never localStorage or sessionStorage).
-let inMemoryCsrfToken: string | null = null;
+type CsrfScope = "customer" | "admin";
 
-export function setInMemoryCsrfToken(token: string | null): void {
-  inMemoryCsrfToken = token;
+// Kept strictly in memory (never localStorage or sessionStorage), scoped by auth boundary.
+const inMemoryCsrfTokens: Record<CsrfScope, string | null> = {
+  customer: null,
+  admin: null,
+};
+
+function getScopeForPath(path: string): CsrfScope {
+  return path.startsWith("/admin") ? "admin" : "customer";
 }
 
-export async function fetchCsrfToken(): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
+export function setInMemoryCsrfToken(token: string | null, scope?: CsrfScope): void {
+  if (scope) {
+    inMemoryCsrfTokens[scope] = token;
+    return;
+  }
+  inMemoryCsrfTokens.customer = token;
+  inMemoryCsrfTokens.admin = token;
+}
+
+export async function fetchCsrfToken(scope: CsrfScope = "customer"): Promise<string> {
+  const endpoint = scope === "admin" ? "/admin/auth/csrf" : "/auth/csrf";
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",
@@ -49,8 +64,8 @@ export async function fetchCsrfToken(): Promise<string> {
     );
   }
 
-  inMemoryCsrfToken = payload.data.csrfToken;
-  return inMemoryCsrfToken;
+  inMemoryCsrfTokens[scope] = payload.data.csrfToken;
+  return payload.data.csrfToken;
 }
 
 async function performRequest<T>(
@@ -59,17 +74,18 @@ async function performRequest<T>(
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const isStateChanging = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+  const scope = getScopeForPath(path);
 
-  if (isStateChanging && !inMemoryCsrfToken) {
-    await fetchCsrfToken();
+  if (isStateChanging && !inMemoryCsrfTokens[scope]) {
+    await fetchCsrfToken(scope);
   }
 
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (isStateChanging && inMemoryCsrfToken) {
-    headers.set("X-CSRF-Token", inMemoryCsrfToken);
+  if (isStateChanging && inMemoryCsrfTokens[scope]) {
+    headers.set("X-CSRF-Token", inMemoryCsrfTokens[scope]!);
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -89,7 +105,7 @@ async function performRequest<T>(
   };
 
   if (payload.data && typeof payload.data === "object" && payload.data.csrfToken) {
-    inMemoryCsrfToken = payload.data.csrfToken;
+    inMemoryCsrfTokens[scope] = payload.data.csrfToken;
   }
 
   if (!response.ok) {
@@ -99,7 +115,7 @@ async function performRequest<T>(
       !options.skipCsrfRetry &&
       isStateChanging
     ) {
-      await fetchCsrfToken();
+      await fetchCsrfToken(scope);
       return performRequest<T>(path, { ...options, skipCsrfRetry: true });
     }
 
@@ -114,6 +130,34 @@ async function performRequest<T>(
   return payload as T;
 }
 
+export async function downloadProtectedBlob(path: string): Promise<{
+  blob: Blob;
+  filename: string | null;
+}> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const errPayload = (await response.json().catch(() => ({}))) as {
+      message?: string;
+      code?: string;
+    };
+    throw new ApiClientError(
+      errPayload.message ?? "Unable to download file",
+      response.status,
+      errPayload.code ?? "DOWNLOAD_FAILED",
+    );
+  }
+
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const blob = await response.blob();
+  return { blob, filename: match?.[1] ?? null };
+}
+
 export const apiClient = {
   get<T>(path: string, headers?: Record<string, string>): Promise<T> {
     return performRequest<T>(path, { method: "GET", headers });
@@ -124,5 +168,22 @@ export const apiClient = {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+  },
+  put<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    return performRequest<T>(path, {
+      method: "PUT",
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  },
+  patch<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    return performRequest<T>(path, {
+      method: "PATCH",
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  },
+  delete<T>(path: string, headers?: Record<string, string>): Promise<T> {
+    return performRequest<T>(path, { method: "DELETE", headers });
   },
 };

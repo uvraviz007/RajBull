@@ -72,18 +72,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await apiClient.post("/auth/logout");
+    } catch {
+      // Session may already be expired/revoked; always clear local auth state safely.
     } finally {
       setUser(null);
-      setInMemoryCsrfToken(null);
+      setInMemoryCsrfToken(null, "customer");
     }
   }, []);
 
   const logoutAll = useCallback(async () => {
     try {
       await apiClient.post("/auth/logout-all");
+    } catch {
+      // Ensure client auth state is cleared cleanly even if session expired remotely.
     } finally {
       setUser(null);
-      setInMemoryCsrfToken(null);
+      setInMemoryCsrfToken(null, "customer");
     }
   }, []);
 
@@ -106,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
-    throw new Error("useAuth must be used within an AuthProvider");
+    throw new Error("useAuth must be used inside <AuthProvider>");
   }
   return ctx;
 }

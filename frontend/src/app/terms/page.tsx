@@ -29,9 +29,8 @@ export default function TermsPage() {
           >
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
-              This page is a structural draft created during Phase 2 development. Final
-              terms require owner approval and qualified legal review before production
-              launch.
+              This page is a structural draft. Final terms require owner approval and
+              qualified legal review before production launch.
             </span>
           </div>
         </div>

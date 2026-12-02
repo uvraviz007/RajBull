@@ -35,7 +35,7 @@ const REASONS = [
   {
     title: "Clear Billing Information",
     description:
-      "Organized order summaries and billing cycles built for clarity prior to Razorpay payment integration.",
+      "Organized INR order summaries, Razorpay payment tracking, and downloadable invoice statements.",
     icon: <FileText className="h-5 w-5" />,
     accent: "accent" as const,
   },

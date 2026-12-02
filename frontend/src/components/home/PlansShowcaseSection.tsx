@@ -16,6 +16,7 @@ export function PlansShowcaseSection() {
     >
       <Container>
         <SectionHeading
+          headingId="featured-plans-heading"
           eyebrow="Transparent INR Pricing"
           title="Scalable Linux & Windows VPS Plans"
           description="Clear monthly and multi-cycle billing in INR, high-speed NVMe storage, and live catalog availability."

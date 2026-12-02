@@ -34,9 +34,9 @@ export default function ContactPage() {
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            <strong>Phase 2 Notice:</strong> Business email addresses, phone numbers, and
-            office details have not been published yet, and backend message delivery is not
-            connected in this phase.
+            <strong>Notice:</strong> Official business email addresses, phone numbers, and
+            office details are configured by the owner in Admin Settings prior to public
+            launch, and no automated ticketing desk is active on this page.
           </span>
         </div>
 
@@ -72,9 +72,8 @@ export default function ContactPage() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-[var(--text-secondary)]">
               <p>
-                Once authentication and backend order workflows are connected, users will
-                track manual provisioning status and server access directly inside the
-                RAJBULL VPS client portal.
+                Signed-in customers can track order payments, manual provisioning status, and
+                server connection details directly inside the RAJBULL VPS client dashboard.
               </p>
             </CardContent>
           </Card>
@@ -92,8 +91,8 @@ export default function ContactPage() {
                   Explore Plans or Review Policies
                 </h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  While contact endpoints are pending launch, you can browse sample VPS
-                  tiers or review the draft legal policy layouts.
+                  While public contact details are pending launch finalization, you can browse
+                  active VPS plans or review the draft legal policy layouts.
                 </p>
               </div>
             </div>

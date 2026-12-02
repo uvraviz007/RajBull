@@ -4,12 +4,19 @@ import { CheckoutReview } from "@/components/checkout/CheckoutReview";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Container } from "@/components/ui/Container";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { requireServerCustomer } from "@/lib/serverAuth";
 
 export const metadata: Metadata = {
   title: "Checkout",
   description:
     "Review your RAJBULL VPS server specifications and confirm your pending-payment order.",
+  robots: { index: false, follow: false },
 };
+
+async function CheckoutGate() {
+  await requireServerCustomer("/checkout");
+  return <CheckoutReview />;
+}
 
 export default function CheckoutPage() {
   return (
@@ -41,7 +48,7 @@ export default function CheckoutPage() {
             </div>
           }
         >
-          <CheckoutReview />
+          <CheckoutGate />
         </Suspense>
       </Container>
     </div>

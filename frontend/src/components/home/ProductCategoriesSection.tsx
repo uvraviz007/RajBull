@@ -15,9 +15,9 @@ const PRODUCT_CATEGORIES = [
     description:
       "Suitable for developers, web applications, databases, and Linux workloads with full SSH administrative access.",
     highlights: [
-      "Ubuntu, Debian, AlmaLinux, Rocky Linux & CentOS Stream (Proposed)",
+      "Ubuntu, Debian, AlmaLinux, Rocky Linux & supported distributions",
       "Ideal for Node.js, Python, Docker, Nginx, and PostgreSQL stacks",
-      "Clean monthly INR pricing tiers",
+      "Clean monthly and multi-cycle INR pricing tiers",
     ],
     href: "/linux-vps",
     buttonLabel: "Explore Linux Plans",
@@ -29,7 +29,7 @@ const PRODUCT_CATEGORIES = [
     description:
       "Suitable for Windows-based applications and compatible remote desktop workloads.",
     highlights: [
-      "Windows Server options (licensing & versions pending pre-launch confirmation)",
+      "Windows Server options with clear per-OS license pricing",
       "Built for RDP access, .NET services, and Windows tooling",
       "Manual owner-verified provisioning workflow",
     ],

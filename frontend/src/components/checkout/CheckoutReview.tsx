@@ -59,6 +59,10 @@ export function CheckoutReview() {
   }, [searchParams]);
 
   const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
+  const configFingerprint = `${planSlug}|${operatingSystemId}|${billingCycle}|${quantity}|${hostname}`;
+  useEffect(() => {
+    idempotencyKeyRef.current = generateIdempotencyKey();
+  }, [configFingerprint]);
 
   const [quote, setQuote] = useState<ApiOrderQuote | null>(null);
   const [loadingQuote, setLoadingQuote] = useState(true);
@@ -268,9 +272,14 @@ export function CheckoutReview() {
               <p className="font-semibold">Email verification required before ordering</p>
               <p className="mt-1 text-[var(--text-secondary)]">
                 Your quote is ready, but you must verify your account email address before placing
-                an order. Check Mailpit or visit your dashboard security settings.
+                an order. Check your inbox for the verification email or request a new link.
               </p>
-              <div className="mt-3">
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href="/verify-email">
+                  <Button variant="primary" size="sm">
+                    Verify Email
+                  </Button>
+                </Link>
                 <Link href="/dashboard">
                   <Button variant="secondary" size="sm">
                     Go to Dashboard
@@ -382,9 +391,9 @@ export function CheckoutReview() {
             <p className="font-semibold">Payment &amp; Provisioning Notice</p>
             <p className="mt-1 text-[var(--text-secondary)]">
               Placing this order saves your validated INR order with status{" "}
-              <strong>PENDING_PAYMENT</strong>. Online Razorpay payment collection will be
-              enabled in Phase 6, followed by manual VPS provisioning by the RAJBULL operations
-              team.
+              <strong>PENDING_PAYMENT</strong> and takes you to the order page to complete
+              payment via Razorpay Checkout, followed by manual VPS provisioning by the
+              RAJBULL operations team.
             </p>
           </div>
         </div>

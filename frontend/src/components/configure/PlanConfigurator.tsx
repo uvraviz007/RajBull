@@ -142,7 +142,7 @@ export function PlanConfigurator() {
   const hostnameNormalized = hostname.trim().toLowerCase();
   const hostnameError =
     hostnameNormalized.length > 0 && !isValidHostname(hostnameNormalized)
-      ? "Use lowercase letters, numbers, hyphens, and dots only (e.g. app1.rajbull.in)."
+      ? "Use lowercase letters, numbers, hyphens, and dots only (e.g. app1.example.com)."
       : undefined;
 
   const isOrderable = Boolean(
@@ -173,6 +173,22 @@ export function PlanConfigurator() {
     }
     router.push(`/checkout?${qs.toString()}`);
   };
+
+  if (!slug) {
+    return (
+      <ErrorMessage
+        title="Missing VPS plan identifier"
+        message="Please choose a Linux or Windows plan from the catalog to configure it."
+        action={
+          <Link href="/pricing">
+            <Button variant="primary" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+              Browse All Plans
+            </Button>
+          </Link>
+        }
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -456,7 +472,7 @@ export function PlanConfigurator() {
             <div className="sm:col-span-2">
               <Input
                 label="Server Hostname (Optional)"
-                placeholder="e.g. node1.rajbull.in"
+                placeholder="e.g. node1.example.com"
                 value={hostname}
                 onChange={(e) => setHostname(e.target.value)}
                 error={hostnameError}

@@ -14,21 +14,21 @@ const STEPS = [
     step: "02",
     title: "Complete your order and payment",
     description:
-      "Review your order summary and submit payment once Razorpay checkout is enabled in an upcoming phase.",
+      "Review your server-verified INR quote and complete payment using Razorpay Checkout.",
     icon: <CreditCard className="h-5 w-5" />,
   },
   {
     step: "03",
     title: "Your VPS is manually provisioned",
     description:
-      "After order verification, your server is provisioned manually by the RAJBULL VPS administrator—provisioning is not instant.",
+      "After payment confirmation, your server is provisioned manually by the RAJBULL VPS owner—provisioning is not instant.",
     icon: <ClipboardCheck className="h-5 w-5" />,
   },
   {
     step: "04",
     title: "Access your VPS through the client dashboard",
     description:
-      "Once setup is complete, connection details and billing records will be accessible in your client dashboard.",
+      "Once setup is complete, server details, invoices, and one-time initial credentials are available in your client dashboard.",
     icon: <LayoutDashboard className="h-5 w-5" />,
   },
 ];

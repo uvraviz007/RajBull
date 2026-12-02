@@ -30,7 +30,7 @@ const PILLARS = [
   {
     title: "India-First INR Billing",
     description:
-      "Plans are structured around transparent Indian Rupee (₹) pricing, with Razorpay checkout planned for upcoming platform phases.",
+      "Plans are structured around transparent Indian Rupee (₹) pricing with Razorpay Checkout and invoice records.",
     icon: <ShieldCheck className="h-5 w-5" aria-hidden="true" />,
   },
 ];
@@ -97,7 +97,7 @@ export default function AboutPage() {
                   href="/pricing"
                   className={buttonClasses({ variant: "primary", size: "md" })}
                 >
-                  <span>Browse Sample Plans</span>
+                  <span>Browse VPS Plans</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>

@@ -117,3 +117,16 @@ export async function fetchPlanOperatingSystems(slug: string): Promise<ApiOperat
   }
   return res.data.operatingSystems;
 }
+
+export async function fetchPublicOperatingSystems(
+  family?: "LINUX" | "WINDOWS",
+): Promise<ApiOperatingSystem[]> {
+  const qs = family ? `?family=${encodeURIComponent(family)}` : "";
+  const res = await apiClient.get<ApiSuccessResponse<{ operatingSystems: ApiOperatingSystem[] }>>(
+    `/plans/operating-systems${qs}`,
+  );
+  if (!res.data?.operatingSystems) {
+    throw new Error("Operating systems missing from server response");
+  }
+  return res.data.operatingSystems;
+}

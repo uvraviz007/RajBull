@@ -275,6 +275,25 @@ export async function getPublicPlanOperatingSystems(slug: string): Promise<Publi
   return plan.operatingSystems;
 }
 
+export async function listPublicOperatingSystems(): Promise<PublicOsDto[]> {
+  const prisma = getPrismaClient();
+  const rows = await prisma.operatingSystem.findMany({
+    where: { isActive: true },
+    orderBy: [{ family: 'asc' }, { name: 'asc' }, { version: 'desc' }],
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      version: true,
+      family: true,
+      architecture: true,
+      requiresLicense: true,
+      priceModifierPaise: true,
+    },
+  });
+  return rows;
+}
+
 export async function listAdminPlans(filters: {
   category?: ProductType;
   isActive?: boolean;

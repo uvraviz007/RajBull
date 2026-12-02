@@ -22,12 +22,11 @@ import { FeatureCard } from "@/components/ui/FeatureCard";
 import { DynamicPlanGrid } from "@/components/pricing/DynamicPlanGrid";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getFaqsByCategory } from "@/data/faqs";
-import { getOperatingSystemsByFamily } from "@/data/operating-systems";
 
 export const metadata: Metadata = {
   title: "Linux VPS Hosting",
   description:
-    "Explore sample Linux VPS plans in INR (₹) for web applications, APIs, databases, and developer workloads on RAJBULL VPS.",
+    "Explore live Linux VPS plans in INR (₹) for web applications, APIs, databases, and developer workloads on RAJBULL VPS.",
 };
 
 const LINUX_USE_CASES = [
@@ -73,7 +72,6 @@ const LINUX_FEATURES = [
 ];
 
 export default function LinuxVpsPage() {
-  const linuxOses = getOperatingSystemsByFamily("linux");
   const linuxFaqs = [
     ...getFaqsByCategory("linux"),
     ...getFaqsByCategory("general").slice(0, 3),
@@ -129,9 +127,9 @@ export default function LinuxVpsPage() {
       <section id="linux-plans" className="py-16 sm:py-20">
         <Container>
           <SectionHeading
-            eyebrow="Sample Linux Plans"
+            eyebrow="Linux Compute Tiers"
             title="Linux VPS Plans in INR (₹)"
-            description="Select a sample tier to preview the checkout review workflow."
+            description="Compare active Linux VPS tiers loaded from the live catalog and configure your OS."
           />
 
           <div
@@ -157,9 +155,9 @@ export default function LinuxVpsPage() {
       </section>
 
       <OperatingSystemsSection
-        items={linuxOses}
-        title="Proposed Linux Distributions"
-        description="Candidate Linux templates planned for manual provisioning. Exact image versions will be confirmed prior to launch."
+        family="LINUX"
+        title="Supported Linux Distributions"
+        description="Active Linux templates available for manual owner-verified provisioning."
       />
 
       <section className="py-16 sm:py-20">

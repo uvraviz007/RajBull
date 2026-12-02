@@ -3,27 +3,67 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ban, Clock, Info, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  CheckCircle2,
+  Clock,
+  Info,
+  Receipt,
+  RefreshCw,
+  Server,
+} from "lucide-react";
+import { RazorpayCheckoutButton } from "@/components/orders/RazorpayCheckoutButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { formatBandwidth, formatPaiseToInr, formatRam } from "@/services/catalogService";
 import { cancelOrder, fetchOrderById } from "@/services/orderService";
-import type { ApiOrder, OrderStatus } from "@/types/vps";
+import { fetchOrderPayments } from "@/services/paymentService";
+import type {
+  ApiOrder,
+  CustomerPaymentDto,
+  OrderStatus,
+  PaymentStatus,
+} from "@/types/vps";
 
 function getOrderStatusVariant(status: OrderStatus) {
   switch (status) {
     case "ACTIVE":
     case "PAID":
+    case "FULFILLED":
       return "success" as const;
     case "PENDING_PAYMENT":
+    case "AWAITING_PROVISIONING":
     case "PROVISIONING":
       return "warning" as const;
     case "CANCELLED":
     case "FAILED":
+      return "error" as const;
+    default:
+      return "neutral" as const;
+  }
+}
+
+function getPaymentStatusVariant(status: PaymentStatus) {
+  switch (status) {
+    case "CAPTURED":
+      return "success" as const;
+    case "CREATED":
+    case "AUTHORIZED":
+      return "warning" as const;
+    case "FAILED":
+    case "REFUNDED":
+    case "PARTIALLY_REFUNDED":
       return "error" as const;
     default:
       return "neutral" as const;
@@ -40,6 +80,7 @@ export function OrderDetailView() {
   const isNewlyCreated = searchParams.get("created") === "1";
 
   const [order, setOrder] = useState<ApiOrder | null>(null);
+  const [payments, setPayments] = useState<CustomerPaymentDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -51,20 +92,22 @@ export function OrderDetailView() {
     }
   }, [authLoading, user, router, orderId]);
 
-  const loadOrder = useCallback(async () => {
+  const loadOrderData = useCallback(async () => {
     if (!orderId) {
       setError("Invalid order ID.");
       setLoading(false);
       return;
     }
     try {
-      const detail = await fetchOrderById(orderId);
+      const [detail, orderPayments] = await Promise.all([
+        fetchOrderById(orderId),
+        fetchOrderPayments(orderId).catch(() => []),
+      ]);
       setOrder(detail);
+      setPayments(orderPayments);
       setError(null);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to load order details.",
-      );
+      setError(err instanceof Error ? err.message : "Unable to load order details.");
     } finally {
       setLoading(false);
     }
@@ -74,18 +117,20 @@ export function OrderDetailView() {
     if (authLoading || !user || user.role !== "CUSTOMER" || !orderId) return;
     let active = true;
 
-    void fetchOrderById(orderId)
-      .then((detail) => {
+    void Promise.all([
+      fetchOrderById(orderId),
+      fetchOrderPayments(orderId).catch(() => []),
+    ])
+      .then(([detail, orderPayments]) => {
         if (!active) return;
         setOrder(detail);
+        setPayments(orderPayments);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : "Unable to load order details.",
-        );
+        setError(err instanceof Error ? err.message : "Unable to load order details.");
         setLoading(false);
       });
 
@@ -102,15 +147,31 @@ export function OrderDetailView() {
       const updated = await cancelOrder(order.id);
       setOrder(updated);
     } catch (err) {
-      setCancelError(
-        err instanceof Error ? err.message : "Failed to cancel this order.",
-      );
+      setCancelError(err instanceof Error ? err.message : "Failed to cancel this order.");
     } finally {
       setCancelling(false);
     }
   };
 
-  if (authLoading || !user || loading) {
+  if (authLoading || !user) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (user.role !== "CUSTOMER") {
+    return (
+      <ErrorMessage
+        title="Customer account required"
+        message="Order details can only be viewed using a customer account."
+      />
+    );
+  }
+
+  if (loading) {
     return (
       <div className="space-y-4" aria-busy="true">
         <Skeleton className="h-32 w-full" />
@@ -133,7 +194,7 @@ export function OrderDetailView() {
               onClick={() => {
                 setError(null);
                 setLoading(true);
-                void loadOrder();
+                void loadOrderData();
               }}
             >
               Retry
@@ -152,6 +213,14 @@ export function OrderDetailView() {
   const item = order.items[0];
   const planSnap = item?.planSnapshot;
   const osSnap = item?.operatingSystemSnapshot;
+  const canPay = order.status === "PENDING_PAYMENT";
+  const hasFailedAttempt = payments.some((p) => p.status === "FAILED");
+  const isProvisioned =
+    order.status === "FULFILLED" || order.status === "ACTIVE";
+  const isPaidAwaitingProvisioning =
+    order.status === "PAID" ||
+    order.status === "AWAITING_PROVISIONING" ||
+    order.status === "PROVISIONING";
 
   return (
     <div className="space-y-6">
@@ -163,14 +232,65 @@ export function OrderDetailView() {
           <Clock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-semibold">
-              Order Recorded — Pending Payment ({order.orderNumber})
+              Order Recorded — Ready for Payment ({order.orderNumber})
             </p>
             <p className="mt-1 text-[var(--text-secondary)]">
-              Your order has been securely created in our database with status{" "}
-              <strong>PENDING_PAYMENT</strong>. No payment has been processed yet. Razorpay payment
-              integration (Phase 6) and manual VPS provisioning by the owner will follow once
-              enabled.
+              Your order is locked with status <strong>PENDING PAYMENT</strong>. Use Razorpay
+              Checkout on the right to complete your INR payment and move your order into the
+              manual provisioning queue.
             </p>
+          </div>
+        </div>
+      )}
+
+      {isPaidAwaitingProvisioning && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info)]"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              Payment Confirmed — Manual Provisioning in Progress
+            </p>
+            <p className="mt-1 text-[var(--text-secondary)]">
+              Your INR payment has been captured. The RAJBULL VPS owner will manually provision
+              your server and deliver access details to your{" "}
+              <Link href="/dashboard/servers" className="font-semibold underline">
+                Client Servers
+              </Link>{" "}
+              portal.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isProvisioned && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-4 text-sm text-[var(--color-success)]"
+        >
+          <div className="flex items-start gap-3">
+            <Server className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">VPS Provisioned &amp; Available</p>
+              <p className="mt-0.5 text-[var(--text-secondary)]">
+                Access your IP address, port, and one-time initial credentials from your server
+                dashboard.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/dashboard/servers">
+              <Button variant="primary" size="sm">
+                View My Servers
+              </Button>
+            </Link>
+            <Link href="/dashboard/invoices">
+              <Button variant="outline" size="sm" leftIcon={<Receipt className="h-4 w-4" />}>
+                Invoices
+              </Button>
+            </Link>
           </div>
         </div>
       )}
@@ -218,7 +338,7 @@ export function OrderDetailView() {
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Provisioning & Hardware Snapshot */}
+        {/* Provisioning & Hardware Snapshot + Payment History */}
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
@@ -232,7 +352,8 @@ export function OrderDetailView() {
                 <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
                   <dt className="text-xs text-[var(--text-muted)]">Plan</dt>
                   <dd className="mt-1 font-semibold text-[var(--text-primary)]">
-                    {planSnap?.name ?? "VPS Plan"} ({planSnap?.productType === "WINDOWS" ? "Windows" : "Linux"})
+                    {planSnap?.name ?? "VPS Plan"} (
+                    {planSnap?.productType === "WINDOWS" ? "Windows" : "Linux"})
                   </dd>
                 </div>
                 <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
@@ -269,6 +390,66 @@ export function OrderDetailView() {
             </CardContent>
           </Card>
 
+          {/* Payment Attempts Card */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Payment Transactions</CardTitle>
+                  <CardDescription>Razorpay payment records associated with this order</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  onClick={() => void loadOrderData()}
+                >
+                  Refresh
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {payments.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">
+                  No payment attempt has been initiated for this order yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {payments.map((payment) => (
+                    <div
+                      key={payment.id}
+                      className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={getPaymentStatusVariant(payment.status)} size="sm">
+                            {payment.status.replace(/_/g, " ")}
+                          </Badge>
+                          <span className="font-mono text-[var(--text-primary)]">
+                            {payment.razorpayPaymentId ?? payment.razorpayOrderId}
+                          </span>
+                        </div>
+                        <p className="text-[var(--text-muted)]">
+                          Created {new Date(payment.createdAt).toLocaleString("en-IN")}
+                          {payment.paymentMethod ? ` • Method: ${payment.paymentMethod.toUpperCase()}` : ""}
+                        </p>
+                        {payment.failureReason && (
+                          <p className="text-[var(--color-error)]">
+                            Failure: {payment.failureReason}
+                          </p>
+                        )}
+                      </div>
+                      <div className="font-semibold text-[var(--text-primary)]">
+                        {formatPaiseToInr(payment.verifiedAmountPaise ?? payment.amountPaise)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           <div
             role="note"
             className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info)]"
@@ -278,14 +459,14 @@ export function OrderDetailView() {
               <p className="font-semibold">Manual Provisioning Workflow</p>
               <p className="mt-1 text-[var(--text-secondary)]">
                 VPS IP addresses and login credentials are never auto-generated or simulated. Once
-                payment is settled in a subsequent phase, the owner will manually provision your
-                instance.
+                your Razorpay payment is captured, the owner manually provisions your server and
+                records encrypted credentials inside your dashboard.
               </p>
             </div>
           </div>
         </div>
 
-        {/* INR Price Breakdown */}
+        {/* INR Price Breakdown & Payment Action */}
         <Card className="h-fit">
           <CardHeader>
             <CardTitle>Billing Summary</CardTitle>
@@ -319,7 +500,21 @@ export function OrderDetailView() {
               </span>
             </div>
 
-            <div className="pt-4">
+            {canPay && (
+              <div className="border-t border-[var(--border-default)] pt-4">
+                <RazorpayCheckoutButton
+                  orderId={order.id}
+                  orderNumber={order.orderNumber}
+                  amountPaise={order.totalPaise}
+                  customerName={user.fullName}
+                  customerEmail={user.email}
+                  isRetry={hasFailedAttempt}
+                  onPaymentUpdated={loadOrderData}
+                />
+              </div>
+            )}
+
+            <div className="pt-2">
               <Link href="/orders" className="block">
                 <Button variant="secondary" fullWidth leftIcon={<ArrowLeft className="h-4 w-4" />}>
                   All Orders

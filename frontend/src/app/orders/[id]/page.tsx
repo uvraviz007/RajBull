@@ -4,11 +4,18 @@ import { OrderDetailView } from "@/components/orders/OrderDetailView";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Container } from "@/components/ui/Container";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { requireServerCustomer } from "@/lib/serverAuth";
 
 export const metadata: Metadata = {
   title: "Order Details",
   description: "View your RAJBULL VPS order status, hardware snapshot, and INR billing totals.",
+  robots: { index: false, follow: false },
 };
+
+async function OrderDetailGate() {
+  await requireServerCustomer("/orders");
+  return <OrderDetailView />;
+}
 
 export default function OrderDetailPage() {
   return (
@@ -29,7 +36,7 @@ export default function OrderDetailPage() {
         </div>
 
         <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-          <OrderDetailView />
+          <OrderDetailGate />
         </Suspense>
       </Container>
     </div>

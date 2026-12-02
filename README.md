@@ -23,7 +23,11 @@ rajbull-vps/
 - **Phase 3 — PostgreSQL Setup & Prisma Schema Design:** Local PostgreSQL 16 via Docker Compose (`127.0.0.1:5432`) with least-privilege roles (`rajbull_migrator` & `rajbull_app`), separate `rajbull_vps` and `rajbull_vps_test` databases, 20-model Prisma schema with PostgreSQL `CHECK` constraints, append-only `audit_logs`, idempotent seed, `GET /api/ready`, and [docs/database-design.md](docs/database-design.md).
 - **Phase 4 — Authentication & Authorization:** Database-backed 256-bit opaque sessions over `HttpOnly` cookies, Argon2id password hashing (12–128 chars), customer registration/login/email-verification/password-reset/change-password APIs, restricted `npm run create:owner` CLI with single-owner DB enforcement, Owner TOTP MFA + AES-256-GCM encrypted secrets + single-use recovery codes, context-bound CSRF protection, strict CORS & rate limiting, Mailpit SMTP integration, frontend auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/admin/login`), protected placeholder routes (`/dashboard`, `/dashboard/profile`, `/dashboard/security`, `/admin`), Vitest/Supertest integration tests, Postman collection, and docs ([authentication.md](docs/authentication.md), [security.md](docs/security.md), [postman-testing.md](docs/postman-testing.md)). Note: live manual Owner MFA Postman/browser verification remains outstanding while automated MFA integration tests pass.
 - **Phase 5 — VPS Plans & Order Management:** Database-driven VPS catalog (`Plan`, `PlanPrice`, `OperatingSystem`, `PlanOperatingSystem`) in integer paise across 4 billing cycles (`MONTHLY`, `QUARTERLY`, `HALF_YEARLY`, `YEARLY`), public catalog APIs (`GET /api/plans`, `GET /api/plans/:slug`, `GET /api/plans/:slug/operating-systems`), authenticated customer quote & idempotent order management APIs (`POST /api/orders/quote`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel`), MFA-protected owner plan management APIs (`GET/POST /api/admin/plans`, `GET/PATCH /api/admin/plans/:id`, `PATCH /api/admin/plans/:id/status`, `GET /api/admin/operating-systems`), immutable order/OS JSON snapshots, live frontend catalog grids, `/configure/[slug]`, `/checkout`, `/orders`, `/orders/[id]`, integration tests, and Postman collection ([phase5-plans-orders.md](docs/phase5-plans-orders.md)).
-- **Phase 6 — Razorpay Payment Integration (Backend Only):** Official Razorpay Node.js SDK (`razorpay`), server-side INR paise order initiation (`POST /api/payments/create-order`) with concurrency locking & idempotency, constant-time checkout signature + gateway `payments.fetch` capture verification (`POST /api/payments/verify`), raw-body `X-Razorpay-Signature` webhook processing with persistent `X-Razorpay-Event-Id` deduplication (`POST /api/webhooks/razorpay`), unified reconciliation engine (`PENDING_PAYMENT` -> `AWAITING_PROVISIONING`, `Invoice` creation, `needsReconciliation` flagging for late/duplicate captures on `CANCELLED` or already-paid orders), customer payment APIs (`/api/payments/*`, `/api/orders/:orderId/payments`), MFA-protected owner payment inspection & summary (`/api/admin/payments/*`), mocked Vitest/Supertest suite, Phase 6 Postman collection, and [phase6-razorpay-payments.md](docs/phase6-razorpay-payments.md). Live Razorpay test-mode verification requires configuring `rzp_test_*` credentials in `backend/.env`.
+- **Phase 6 — Razorpay Payment Integration:** Official Razorpay Node.js SDK (`razorpay`), server-side INR paise order initiation (`POST /api/payments/create-order`) with concurrency locking & idempotency, constant-time checkout signature + gateway `payments.fetch` capture verification (`POST /api/payments/verify`), raw-body `X-Razorpay-Signature` webhook processing with persistent `X-Razorpay-Event-Id` deduplication (`POST /api/webhooks/razorpay`), unified reconciliation engine (`PENDING_PAYMENT` -> `AWAITING_PROVISIONING`, `Invoice` creation, `needsReconciliation` flagging), frontend Razorpay Checkout modal & payment history UI on `/orders/[id]`, mocked Vitest/Supertest suite, Phase 6 Postman collection, and [phase6-razorpay-payments.md](docs/phase6-razorpay-payments.md). Live Razorpay test-mode verification requires configuring `rzp_test_*` credentials in `backend/.env`.
+- **Phase 7 — Owner Admin Portal:** MFA-protected owner APIs + `/admin` Owner Portal UI covering dashboard summary, customer management & session revocation, orders/servers/invoices, provider CRUD, Recharts revenue analytics, audit activity logs, settings, and owner security controls ([phase7-admin-portal.md](docs/phase7-admin-portal.md)).
+- **Phase 8 — Customer Dashboard:** Customer dashboard APIs + `/dashboard/*` portal UI covering overview KPIs, provisioned VPS servers, subscriptions, invoice viewing & PDF download, upgrade eligibility & non-prorated cycle quotes, editable profile, session management, and security activity logs ([phase8-customer-dashboard.md](docs/phase8-customer-dashboard.md)).
+- **Phase 9 — Manual VPS Provisioning:** Provisioning queue & order eligibility inspection, row-locked idempotent single/multi-unit manual VPS provisioning, failure & retry workflow, owner server metadata/credential rotation & lifecycle status management (`/admin`), dedicated AES-256-GCM credential encryption (`VPS_CREDENTIAL_ENCRYPTION_KEY`), atomic one-time customer credential reveal (`/dashboard/servers/[id]`), post-commit secret-free email notifications, and isolated provisioning test server on port `5003` ([phase9-manual-provisioning.md](docs/phase9-manual-provisioning.md)).
+- **Phases 1–9 Intermediate Stabilization:** Cross-layer frontend–backend stabilization report documented in [PHASE-1-9-STABILIZATION-REPORT.md](docs/PHASE-1-9-STABILIZATION-REPORT.md).
 
 ## Getting Started
 
@@ -43,7 +47,7 @@ cp frontend/.env.example frontend/.env.local
 cp backend/.env.example backend/.env
 ```
 
-Generate 32-byte hex secrets for `SESSION_SECRET` and `MFA_ENCRYPTION_KEY`:
+Generate 32-byte hex secrets for `SESSION_SECRET`, `MFA_ENCRYPTION_KEY`, and `VPS_CREDENTIAL_ENCRYPTION_KEY` (each must be a distinct 32-byte key):
 ```bash
 openssl rand -hex 32
 ```
@@ -103,3 +107,33 @@ npx tsc --noEmit
 npm run lint
 npm run build
 ```
+
+### 7. Isolated Phase 9 Provisioning & Postman Testing (`rajbull_vps_test`, Port `5003`)
+
+To test Phase 9 manual provisioning end-to-end without affecting `rajbull_vps`:
+
+1. Ensure `TEST_DATABASE_URL` (pointing to `/rajbull_vps_test`), `SESSION_SECRET`, `MFA_ENCRYPTION_KEY`, and a distinct `VPS_CREDENTIAL_ENCRYPTION_KEY` (`openssl rand -hex 32`) are set in `backend/.env`.
+2. Create a test owner inside `rajbull_vps_test` (if not already present):
+   ```bash
+   cd backend
+   npx tsx src/scripts/createOwner.ts --test-db
+   ```
+3. Seed disposable provisioning fixtures and copy the printed UUIDs (`providerId`, `linuxOrderId`, `multiOrderId`, `unpaidOrderId`, `windowsOrderId`):
+   ```bash
+   cd backend
+   npm run provisioning:test:seed
+   ```
+4. Start the isolated provisioning test server (`http://127.0.0.1:5003`, verified strictly against `rajbull_vps_test`):
+   ```bash
+   cd backend
+   npm run provisioning:test:server
+   ```
+5. In Postman ([RAJBULL-VPS-Phase-9.postman_collection.json](docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json), `base_url = http://127.0.0.1:5003/api`):
+   - Enroll owner MFA first via Phase 7 Folder 1 if needed, then set `owner_email`, `owner_password`, and 6-digit `owner_totp_code` for Phase 9 **Folder 2**.
+   - Set `customer_email = prov-customer@rajbull.test` and `customer_password = ProvFixturePass!2026` (test fixture only) for **Folders 8–9**.
+   - Auto-capture `provider_id`, `order_id`, `server_id`, and `invoice_id` via Folder 3 / 4 / 9 requests; manually paste `failed_order_id` (an unprovisioned paid order UUID) and `unpaid_order_id` (`unpaidOrderId`) from step 3 output.
+6. Clean up disposable fixtures when done:
+   ```bash
+   cd backend
+   npm run provisioning:test:cleanup
+   ```

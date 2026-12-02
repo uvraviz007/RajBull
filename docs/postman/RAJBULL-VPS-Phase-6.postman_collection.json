@@ -314,7 +314,10 @@
                 "exec": [
                   "pm.test('Pending order ready', () => pm.expect([200, 201]).to.include(pm.response.code));",
                   "const order = pm.response.json().data && pm.response.json().data.order;",
-                  "if (order && order.id) pm.collectionVariables.set('order_id', order.id);"
+                  "if (order && order.id) {",
+                  "  pm.collectionVariables.set('order_id', order.id);",
+                  "  pm.collectionVariables.set('payment_idempotency_key', 'rb-phase6-pay-' + order.id.slice(0, 8));",
+                  "}"
                 ],
                 "type": "text/javascript"
               }

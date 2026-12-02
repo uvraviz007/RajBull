@@ -487,10 +487,17 @@ export async function updateAdminServer(params: {
       additionalIpv6Addresses: nextAdditionalIpv6,
     });
 
+    const protocolChangedWithoutExplicitPort =
+      params.payload.connectionProtocol !== undefined &&
+      params.payload.connectionProtocol !== existing.connectionProtocol &&
+      params.payload.connectionPort === undefined;
+
     const { connectionProtocol, connectionPort } = resolveDefaultConnectionSettings(
       existing.operatingSystem.family,
       params.payload.connectionProtocol ?? existing.connectionProtocol,
-      params.payload.connectionPort ?? existing.connectionPort,
+      protocolChangedWithoutExplicitPort
+        ? undefined
+        : params.payload.connectionPort ?? existing.connectionPort,
     );
 
     const nextAuthMethod =

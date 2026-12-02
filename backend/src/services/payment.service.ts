@@ -410,7 +410,14 @@ export async function createCustomerPaymentOrder(params: {
             },
           },
         });
-        if (raced && raced.orderId === order.id) {
+        if (raced) {
+          if (raced.orderId !== order.id) {
+            throw new AppError(
+              'Idempotency key has already been used for a different order',
+              409,
+              'IDEMPOTENCY_KEY_CONFLICT',
+            );
+          }
           return {
             payment: {
               paymentId: raced.id,

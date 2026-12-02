@@ -2,9 +2,6 @@ import 'dotenv/config';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { Prisma, UserRole, UserStatus } from '@prisma/client';
-import { disconnectPrisma, getPrismaClient } from '../lib/prisma.js';
-import { recordAuditEvent } from '../services/audit.service.js';
-import { hashPassword, validatePasswordStrength } from '../utils/password.js';
 
 interface PromptReader {
   askVisible: (label: string) => Promise<string>;
@@ -12,38 +9,39 @@ interface PromptReader {
   close: () => void;
 }
 
-function createPromptReader(): PromptReader {
-  if (!process.stdin.isTTY) {
-    let loaded = false;
-    let lines: string[] = [];
-    let index = 0;
-
-    const ensureLines = async () => {
-      if (loaded) return;
-      const chunks: Buffer[] = [];
-      for await (const chunk of process.stdin) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      lines = Buffer.concat(chunks).toString('utf8').split(/\r?\n/);
-      loaded = true;
-    };
-
-    return {
-      async askVisible(label: string): Promise<string> {
-        await ensureLines();
-        process.stdout.write(`${label}\n`);
-        return (lines[index++] ?? '').trim();
-      },
-      async askHidden(label: string): Promise<string> {
-        await ensureLines();
-        process.stdout.write(`${label}\n`);
-        return lines[index++] ?? '';
-      },
-      close() {},
-    };
+function configureTargetDatabaseFromArgs(): boolean {
+  const useTestDb = process.argv.slice(2).includes('--test-db');
+  if (!useTestDb) {
+    return false;
   }
 
+  const testUrl = process.env.TEST_DATABASE_URL?.trim();
+  if (!testUrl) {
+    throw new Error(
+      'TEST_DATABASE_URL must be configured before running createOwner.ts --test-db.',
+    );
+  }
+
+  const parsed = new URL(testUrl);
+  if (parsed.pathname !== '/rajbull_vps_test') {
+    throw new Error(
+      `Safety guard blocked execution: TEST_DATABASE_URL must target /rajbull_vps_test (got "${parsed.pathname}").`,
+    );
+  }
+
+  process.env.NODE_ENV = 'test';
+  process.env.DATABASE_URL = testUrl;
+  return true;
+}
+
+/**
+ * Line-oriented readline prompt supporting both interactive TTYs and non-TTY streams
+ * without buffering all of stdin up front (which hangs waiting for EOF before prompting).
+ */
+function createPromptReader(): PromptReader {
+  const isInteractiveTty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
   let muted = false;
+
   const outputStream = new Writable({
     write(chunk, encoding, callback) {
       if (!muted) {
@@ -56,45 +54,87 @@ function createPromptReader(): PromptReader {
   const rl = createInterface({
     input: process.stdin,
     output: outputStream,
-    terminal: true,
+    terminal: isInteractiveTty,
+    historySize: 0,
   });
+
+  const abortController = new AbortController();
+  rl.on('SIGINT', () => {
+    muted = false;
+    process.stdout.write('\n');
+    abortController.abort(new Error('Cancelled by operator'));
+  });
+
+  const writeLabel = (label: string): void => {
+    process.stdout.write(isInteractiveTty ? label : `${label}\n`);
+  };
 
   return {
     async askVisible(label: string): Promise<string> {
       muted = false;
-      process.stdout.write(label);
-      const answer = await rl.question('');
+      writeLabel(label);
+      const answer = await rl.question('', { signal: abortController.signal });
       return answer.trim();
     },
     async askHidden(label: string): Promise<string> {
-      process.stdout.write(label);
+      writeLabel(label);
       muted = true;
-      const answer = await rl.question('');
-      muted = false;
-      process.stdout.write('\n');
-      return answer;
+      try {
+        return await rl.question('', { signal: abortController.signal });
+      } finally {
+        muted = false;
+        if (isInteractiveTty) {
+          process.stdout.write('\n');
+        }
+      }
     },
     close() {
+      muted = false;
       rl.close();
     },
   };
 }
 
 async function main(): Promise<void> {
+  const requireTestDb = configureTargetDatabaseFromArgs();
+
+  const { disconnectPrisma, getPrismaClient } = await import('../lib/prisma.js');
+  const { recordAuditEvent } = await import('../services/audit.service.js');
+  const { hashPassword, validatePasswordStrength } = await import('../utils/password.js');
+
   const prisma = getPrismaClient();
-  const prompt = createPromptReader();
+  let prompt: PromptReader | null = null;
 
   try {
+    const dbRows = await prisma.$queryRaw<Array<{ db: string }>>`
+      SELECT current_database() AS db
+    `;
+    const activeDb = dbRows[0]?.db;
+
+    if ((requireTestDb || process.env.NODE_ENV === 'test') && activeDb !== 'rajbull_vps_test') {
+      console.error(
+        `Safety guard aborted: connected database is "${activeDb}", expected "rajbull_vps_test".`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`Target PostgreSQL database: ${activeDb}`);
+
     const existingOwner = await prisma.user.findFirst({
       where: { role: UserRole.OWNER, deletedAt: null },
       select: { id: true },
     });
 
     if (existingOwner) {
-      console.error('An active OWNER account already exists. Only one owner is permitted.');
+      console.error(
+        `An active OWNER account already exists in "${activeDb}". Only one owner is permitted.`,
+      );
       process.exitCode = 1;
       return;
     }
+
+    prompt = createPromptReader();
 
     const fullName = await prompt.askVisible('Owner Full Name: ');
     if (fullName.length < 2 || fullName.length > 100) {
@@ -165,7 +205,7 @@ async function main(): Promise<void> {
     );
     process.exitCode = 1;
   } finally {
-    prompt.close();
+    prompt?.close();
     await disconnectPrisma();
   }
 }

@@ -114,21 +114,29 @@ Synthetic Postman webhook tests run against a dedicated backend instance on **`1
 
 ## Isolated Provisioning Testing (Port 5003 + `rajbull_vps_test`)
 
-Manual provisioning Postman tests can run against an isolated backend instance on **`127.0.0.1:5003`** connected exclusively to **`rajbull_vps_test`** (`TEST_DATABASE_URL`):
+Manual provisioning Postman tests run against an isolated backend instance on **`127.0.0.1:5003`** connected exclusively to **`rajbull_vps_test`** (`TEST_DATABASE_URL`):
 
-1. Configure a distinct `VPS_CREDENTIAL_ENCRYPTION_KEY` in `backend/.env` (`openssl rand -hex 32`).
-2. Seed disposable provisioning fixtures in `rajbull_vps_test`:
+1. Configure `TEST_DATABASE_URL` (pointing to `/rajbull_vps_test`), `SESSION_SECRET`, `MFA_ENCRYPTION_KEY`, and a distinct `VPS_CREDENTIAL_ENCRYPTION_KEY` (`openssl rand -hex 32`) in `backend/.env`.
+2. Create a test owner account strictly inside `rajbull_vps_test` (fixtures do not seed an `OWNER` user):
+   ```bash
+   cd backend
+   npx tsx src/scripts/createOwner.ts --test-db
+   ```
+3. Seed disposable provisioning fixtures in `rajbull_vps_test` and save the printed `providerId`, `linuxOrderId`, `multiOrderId`, `unpaidOrderId`, and `windowsOrderId`:
    ```bash
    cd backend
    npm run provisioning:test:seed
    ```
-3. Start the isolated provisioning test server on port `5003`:
+4. Start the isolated provisioning test server on port `5003`:
    ```bash
    cd backend
    npm run provisioning:test:server
    ```
-4. Import [docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json](../docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json) with `base_url = http://127.0.0.1:5003/api`.
-5. Clean up disposable fixtures when finished:
+5. Import [docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json](../docs/postman/RAJBULL-VPS-Phase-9.postman_collection.json) with `base_url = http://127.0.0.1:5003/api`:
+   - If owner MFA is not yet enrolled in `rajbull_vps_test`, enroll once using Phase 7 Folder 1 pointed at `http://127.0.0.1:5003/api`, then use Phase 9 **Folder 2** (`owner_email`, `owner_password`, `owner_totp_code`).
+   - For customer endpoints (**Folders 8–9**), use `customer_email = prov-customer@rajbull.test` and `customer_password = ProvFixturePass!2026` (test fixture only).
+   - `provider_id`, `order_id`, `server_id`, and `invoice_id` are auto-captured by collection scripts; set `failed_order_id` (an unprovisioned paid order UUID) and `unpaid_order_id` (`unpaidOrderId`) from step 3 output.
+6. Clean up disposable fixtures when finished:
    ```bash
    cd backend
    npm run provisioning:test:cleanup

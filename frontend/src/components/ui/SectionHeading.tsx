@@ -7,6 +7,7 @@ export interface SectionHeadingProps {
   description?: string;
   align?: "left" | "center";
   as?: "h1" | "h2" | "h3";
+  headingId?: string;
   inverted?: boolean;
   className?: string;
 }
@@ -20,6 +21,7 @@ export function SectionHeading({
   description,
   align = "center",
   as: HeadingTag = "h2",
+  headingId,
   inverted = false,
   className,
 }: SectionHeadingProps) {
@@ -41,6 +43,7 @@ export function SectionHeading({
         </Badge>
       )}
       <HeadingTag
+        id={headingId}
         className={cn(
           "text-2xl font-bold sm:text-3xl lg:text-4xl",
           inverted ? "text-white" : "text-[var(--color-primary)]",

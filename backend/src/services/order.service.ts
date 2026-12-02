@@ -379,6 +379,65 @@ export async function getOrderQuote(params: {
   return quote;
 }
 
+async function assertOrderIdempotencyMatch(
+  prisma: Prisma.TransactionClient | ReturnType<typeof getPrismaClient>,
+  existing: {
+    items: Array<{
+      planId: string;
+      operatingSystemId: string;
+      billingCycle: BillingCycle;
+      quantity: number;
+      hostname: string | null;
+    }>;
+  },
+  params: {
+    planId?: string;
+    planSlug?: string;
+    operatingSystemId: string;
+    billingCycle: BillingCycle;
+    quantity: number;
+    hostname?: string;
+  },
+): Promise<void> {
+  const item = existing.items[0];
+  if (!item) {
+    throw new AppError(
+      'Idempotency key has already been used with a different order configuration',
+      409,
+      'IDEMPOTENCY_KEY_CONFLICT',
+    );
+  }
+
+  let requestedPlanId = params.planId;
+  if (!requestedPlanId && params.planSlug) {
+    const matchedPlan = await prisma.plan.findUnique({
+      where: { slug: params.planSlug },
+      select: { id: true },
+    });
+    requestedPlanId = matchedPlan?.id;
+  }
+
+  const hostnameMismatch =
+    params.hostname !== undefined &&
+    (item.hostname?.trim().toLowerCase() || null) !==
+      (params.hostname.trim().toLowerCase() || null);
+
+  if (
+    !requestedPlanId ||
+    item.planId !== requestedPlanId ||
+    item.operatingSystemId !== params.operatingSystemId ||
+    item.billingCycle !== params.billingCycle ||
+    item.quantity !== params.quantity ||
+    hostnameMismatch
+  ) {
+    throw new AppError(
+      'Idempotency key has already been used with a different order configuration',
+      409,
+      'IDEMPOTENCY_KEY_CONFLICT',
+    );
+  }
+}
+
 export async function createCustomerOrder(params: {
   userId: string;
   planId?: string;
@@ -404,6 +463,7 @@ export async function createCustomerOrder(params: {
   });
 
   if (existing) {
+    await assertOrderIdempotencyMatch(prisma, existing, params);
     return { order: mapOrderToDto(existing), created: false };
   }
 
@@ -488,6 +548,7 @@ export async function createCustomerOrder(params: {
         include: { items: true },
       });
       if (concurrentExisting) {
+        await assertOrderIdempotencyMatch(prisma, concurrentExisting, params);
         return { order: mapOrderToDto(concurrentExisting), created: false };
       }
     }
