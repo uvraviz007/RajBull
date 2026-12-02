@@ -77,6 +77,23 @@ export interface OrderDto {
     planSnapshot: Prisma.JsonValue;
     operatingSystemSnapshot: Prisma.JsonValue;
   }>;
+  paymentStatus?: string;
+  payments?: Array<{
+    id: string;
+    status: string;
+    amountPaise: number;
+    verifiedAmountPaise: number | null;
+    paymentMethod: string | null;
+    capturedAt: string | null;
+    createdAt: string;
+  }>;
+  provisioningProgress?: {
+    orderStatus: OrderStatus;
+    totalUnits: number;
+    provisionedServers: number;
+    activeServers: number;
+    pendingUnits: number;
+  };
 }
 
 function generateOrderNumber(): string {
@@ -114,9 +131,36 @@ function mapOrderToDto(order: {
     totalPricePaise: number;
     planSnapshot: Prisma.JsonValue;
     operatingSystemSnapshot: Prisma.JsonValue;
+    subscriptions?: Array<{
+      server: { id: string; status: string } | null;
+    }>;
+  }>;
+  payments?: Array<{
+    id: string;
+    status: string;
+    amountPaise: number;
+    verifiedAmountPaise: number | null;
+    paymentMethod: string | null;
+    capturedAt: Date | null;
+    createdAt: Date;
   }>;
 }): OrderDto {
-  return {
+  const cleanItems = order.items.map((item) => ({
+    id: item.id,
+    planId: item.planId,
+    operatingSystemId: item.operatingSystemId,
+    billingCycle: item.billingCycle,
+    hostname: item.hostname,
+    quantity: item.quantity,
+    unitPricePaise: item.unitPricePaise,
+    osPricePaise: item.osPricePaise,
+    discountPaise: item.discountPaise,
+    totalPricePaise: item.totalPricePaise,
+    planSnapshot: item.planSnapshot,
+    operatingSystemSnapshot: item.operatingSystemSnapshot,
+  }));
+
+  const dto: OrderDto = {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
@@ -129,8 +173,51 @@ function mapOrderToDto(order: {
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
-    items: order.items,
+    items: cleanItems,
   };
+
+  if (order.payments) {
+    dto.payments = order.payments.map((p) => ({
+      id: p.id,
+      status: p.status,
+      amountPaise: p.amountPaise,
+      verifiedAmountPaise: p.verifiedAmountPaise,
+      paymentMethod: p.paymentMethod,
+      capturedAt: p.capturedAt ? p.capturedAt.toISOString() : null,
+      createdAt: p.createdAt.toISOString(),
+    }));
+    const captured = order.payments.find((p) => p.status === 'CAPTURED');
+    dto.paymentStatus = captured
+      ? 'CAPTURED'
+      : (order.payments[0]?.status ??
+          (order.status === OrderStatus.PENDING_PAYMENT ? 'UNPAID' : order.status));
+  }
+
+  if (order.items.some((item) => item.subscriptions !== undefined)) {
+    let totalUnits = 0;
+    let provisionedServers = 0;
+    let activeServers = 0;
+    for (const item of order.items) {
+      totalUnits += item.quantity;
+      for (const sub of item.subscriptions ?? []) {
+        if (sub.server) {
+          provisionedServers += 1;
+          if (sub.server.status === 'ACTIVE') {
+            activeServers += 1;
+          }
+        }
+      }
+    }
+    dto.provisioningProgress = {
+      orderStatus: order.status,
+      totalUnits,
+      provisionedServers,
+      activeServers,
+      pendingUnits: Math.max(0, totalUnits - provisionedServers),
+    };
+  }
+
+  return dto;
 }
 
 async function computeAuthoritativeQuote(
@@ -408,6 +495,32 @@ export async function createCustomerOrder(params: {
   }
 }
 
+const CUSTOMER_ORDER_DETAIL_INCLUDE = {
+  items: {
+    include: {
+      subscriptions: {
+        select: {
+          server: {
+            select: { id: true, status: true },
+          },
+        },
+      },
+    },
+  },
+  payments: {
+    orderBy: { createdAt: 'desc' as const },
+    select: {
+      id: true,
+      status: true,
+      amountPaise: true,
+      verifiedAmountPaise: true,
+      paymentMethod: true,
+      capturedAt: true,
+      createdAt: true,
+    },
+  },
+} satisfies Prisma.OrderInclude;
+
 export async function listCustomerOrders(params: {
   userId: string;
   page: number;
@@ -430,7 +543,7 @@ export async function listCustomerOrders(params: {
       orderBy: { createdAt: 'desc' },
       skip: (params.page - 1) * params.limit,
       take: params.limit,
-      include: { items: true },
+      include: CUSTOMER_ORDER_DETAIL_INCLUDE,
     }),
   ]);
 
@@ -456,7 +569,7 @@ export async function getCustomerOrderById(params: {
   const prisma = getPrismaClient();
   const order = await prisma.order.findUnique({
     where: { id: params.orderId },
-    include: { items: true },
+    include: CUSTOMER_ORDER_DETAIL_INCLUDE,
   });
 
   if (!order) {

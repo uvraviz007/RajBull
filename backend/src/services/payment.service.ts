@@ -1005,21 +1005,26 @@ export async function listCustomerPayments(params: {
   page: number;
   limit: number;
   status?: PaymentStatus;
+  startDate?: string;
+  endDate?: string;
+  sortOrder?: 'asc' | 'desc';
 }): Promise<{
   payments: CustomerPaymentDto[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }> {
   const prisma = getPrismaClient();
+  const createdAtFilter = buildDateRangeFilter(params.startDate, params.endDate);
   const where: Prisma.PaymentWhereInput = {
     userId: params.userId,
     ...(params.status ? { status: params.status } : {}),
+    ...(createdAtFilter ? { createdAt: createdAtFilter } : {}),
   };
 
   const [total, rows] = await Promise.all([
     prisma.payment.count({ where }),
     prisma.payment.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: params.sortOrder ?? 'desc' },
       skip: (params.page - 1) * params.limit,
       take: params.limit,
       include: {

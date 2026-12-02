@@ -1,8 +1,21 @@
+import { isIP } from 'node:net';
 import { UserRole, UserStatus } from '@prisma/client';
 import { env } from '../config/env.js';
 import { getPrismaClient } from '../lib/prisma.js';
 import type { AuthContext } from '../types/index.js';
 import { generateOpaqueToken, hashToken } from '../utils/token.js';
+
+function normalizeSessionIp(rawIp?: string | null): string | null {
+  if (!rawIp) return null;
+  const cleaned = rawIp.startsWith('::ffff:') ? rawIp.slice(7) : rawIp;
+  return isIP(cleaned) !== 0 ? cleaned : null;
+}
+
+function normalizeUserAgent(rawAgent?: string | null): string | null {
+  if (!rawAgent) return null;
+  const trimmed = rawAgent.trim();
+  return trimmed ? trimmed.slice(0, 256) : null;
+}
 
 export interface CreatedSession {
   rawToken: string;
@@ -34,6 +47,8 @@ export async function createSession(params: {
   userId: string;
   role: UserRole;
   mfaVerified: boolean;
+  userAgent?: string | null;
+  ipAddress?: string | null;
 }): Promise<CreatedSession> {
   const prisma = getPrismaClient();
   const rawToken = generateOpaqueToken(32);
@@ -47,6 +62,8 @@ export async function createSession(params: {
       userId: params.userId,
       tokenHash,
       mfaVerified: params.mfaVerified,
+      userAgent: normalizeUserAgent(params.userAgent),
+      ipAddress: normalizeSessionIp(params.ipAddress),
       expiresAt,
       lastAuthAt: now,
       lastUsedAt: now,

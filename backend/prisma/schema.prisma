@@ -133,6 +133,8 @@ model User {
   id              String     @id @default(uuid()) @db.Uuid
   fullName        String
   email           String     @unique
+  phoneNumber     String?
+  companyName     String?
   passwordHash    String
   role            UserRole   @default(CUSTOMER)
   status          UserStatus @default(ACTIVE)
@@ -168,6 +170,8 @@ model Session {
   userId      String    @db.Uuid
   tokenHash   String    @unique
   mfaVerified Boolean   @default(false)
+  userAgent   String?
+  ipAddress   String?   @db.Inet
   expiresAt   DateTime  @db.Timestamptz(6)
   revokedAt   DateTime? @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @db.Timestamptz(6)
@@ -177,6 +181,7 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+  @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt])
   @@map("sessions")
 }
@@ -500,6 +505,7 @@ model Subscription {
   @@unique([orderItemId, unitIndex])
   @@unique([id, userId])
   @@index([userId, status])
+  @@index([userId, createdAt])
   @@index([nextRenewalDate])
   @@map("subscriptions")
 }
@@ -533,6 +539,7 @@ model Server {
   providerId         String?            @db.Uuid
   operatingSystemId  String             @db.Uuid
   hostname           String
+  region             String?
   providerServerId   String?
   ipv4Address        String?            @db.Inet
   ipv6Address        String?            @db.Inet
@@ -559,6 +566,7 @@ model Server {
 
   @@unique([subscriptionId, userId])
   @@index([userId, status])
+  @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([providerId, providerServerId])
   @@index([operatingSystemId])
@@ -619,6 +627,7 @@ model Invoice {
 
   @@unique([orderId])
   @@index([userId, issuedAt])
+  @@index([userId, status, createdAt])
   @@index([status, createdAt])
   @@index([orderId])
   @@map("invoices")

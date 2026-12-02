@@ -102,6 +102,7 @@ export async function login(req: Request, res: Response): Promise<void> {
       email: parsed.email,
       password: parsed.password,
       ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
     });
 
     customerLoginFailureLimiter.reset(req);

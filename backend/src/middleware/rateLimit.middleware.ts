@@ -231,6 +231,24 @@ export const adminMutationRateLimiter = createRateLimiter({
   message: 'Too many administrative update requests. Please wait before trying again.',
 });
 
+export const customerReadRateLimiter = createRateLimiter({
+  name: 'customer_read',
+  windowMs: ONE_MINUTE,
+  max: 120,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `customer:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many dashboard requests. Please slow down.',
+});
+
+export const customerMutationRateLimiter = createRateLimiter({
+  name: 'customer_mutation',
+  windowMs: ONE_MINUTE,
+  max: 40,
+  keyGenerator: (req) =>
+    req.auth?.userId ? `customer:${req.auth.userId}` : req.ip || 'unknown',
+  message: 'Too many update requests. Please wait before trying again.',
+});
+
 /**
  * Resets in-memory rate-limit counters strictly in test environment.
  */

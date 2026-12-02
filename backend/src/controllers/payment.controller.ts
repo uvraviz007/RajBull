@@ -97,6 +97,9 @@ export async function listMyPayments(req: Request, res: Response): Promise<void>
     page: query.page,
     limit: query.limit,
     status: query.status,
+    startDate: query.startDate,
+    endDate: query.endDate,
+    sortOrder: query.sortOrder,
   });
 
   res.setHeader('Cache-Control', 'no-store');

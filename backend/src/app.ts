@@ -47,8 +47,8 @@ export function createApp(): express.Application {
   app.use(express.json({ limit: '16kb' }));
   app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 
-  // Prevent intermediate/browser caching of authentication and administrative endpoints.
-  app.use(['/api/auth', '/api/admin'], (_req, res, next) => {
+  // Prevent intermediate/browser caching of authentication, customer dashboard, and administrative endpoints.
+  app.use(['/api/auth', '/api/customer', '/api/admin'], (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
     next();

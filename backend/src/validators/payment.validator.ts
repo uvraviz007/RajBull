@@ -1,5 +1,6 @@
 import { PaymentStatus } from '@prisma/client';
 import { z } from 'zod';
+import { optionalIsoDateSchema } from '../utils/adminQuery.js';
 
 export const createPaymentOrderSchema = z
   .object({
@@ -52,15 +53,11 @@ export const listCustomerPaymentsQuerySchema = z
       .toUpperCase()
       .pipe(z.nativeEnum(PaymentStatus))
       .optional(),
+    startDate: optionalIsoDateSchema,
+    endDate: optionalIsoDateSchema,
+    sortOrder: z.enum(['asc', 'desc']).default('desc'),
   })
   .strict();
-
-const optionalIsoDateSchema = z
-  .string()
-  .trim()
-  .datetime({ offset: true })
-  .or(z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/))
-  .optional();
 
 export const adminListPaymentsQuerySchema = z
   .object({

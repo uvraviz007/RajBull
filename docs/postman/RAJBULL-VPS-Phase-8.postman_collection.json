@@ -1,0 +1,943 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 8: Customer Dashboard Backend",
+    "_postman_id": "b8c4d9e1-2a46-4781-9b2f-rajbullphase801",
+    "description": "End-to-end API testing collection for Phase 8 Customer Dashboard Backend: Dashboard Summary, My VPS (read-only), Subscriptions (read-only), Orders (Phase 5 reused), Payments (Phase 6 reused), Invoices & PDF Download, VPS Upgrade Eligibility & Quote, Profile Management, Account Security Sessions, Customer Activity, and Negative Security Tests.\n\nSwitching Customer A vs Customer B:\n1. Set customer_email and customer_password for Customer A, run Folder 1.\n2. To populate other_customer_* variables for cross-customer IDOR tests, temporarily sign in as Customer B (other_customer_email / other_customer_password), inspect their IDs into other_customer_* variables, then re-run Folder 1 as Customer A before running Folder 12.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001/api", "type": "string" },
+    { "key": "customer_email", "value": "", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "customer_csrf_token", "value": "", "type": "string" },
+    { "key": "customer_id", "value": "", "type": "string" },
+    { "key": "server_id", "value": "", "type": "string" },
+    { "key": "subscription_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "payment_id", "value": "", "type": "string" },
+    { "key": "invoice_id", "value": "", "type": "string" },
+    { "key": "session_id", "value": "", "type": "string" },
+    { "key": "target_plan_slug", "value": "rb-linux-developer", "type": "string" },
+    { "key": "other_customer_email", "value": "", "type": "string" },
+    { "key": "other_customer_password", "value": "", "type": "string" },
+    { "key": "other_customer_server_id", "value": "", "type": "string" },
+    { "key": "other_customer_subscription_id", "value": "", "type": "string" },
+    { "key": "other_customer_order_id", "value": "", "type": "string" },
+    { "key": "other_customer_payment_id", "value": "", "type": "string" },
+    { "key": "other_customer_invoice_id", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Configuration and Customer Authentication",
+      "item": [
+        {
+          "name": "Backend Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Health check OK', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Backend Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Readiness DB connected', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        },
+        {
+          "name": "Fetch Customer CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer CSRF token issued', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('customer_csrf_token', token);",
+                  "    if (pm.environment.has('customer_csrf_token')) pm.environment.set('customer_csrf_token', token);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/csrf" }
+        },
+        {
+          "name": "Customer Login (Customer A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer login succeeded', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.user.role).to.eql('CUSTOMER');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('customer_csrf_token', token);",
+                  "    if (pm.environment.has('customer_csrf_token')) pm.environment.set('customer_csrf_token', token);",
+                  "  }",
+                  "  const user = body.data && body.data.user;",
+                  "  if (user && user.id) pm.collectionVariables.set('customer_id', user.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Authenticated Customer (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer /me returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.user.role).to.eql('CUSTOMER');",
+                  "  pm.expect(body.user.emailVerified).to.eql(true);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.user && body.user.id) pm.collectionVariables.set('customer_id', body.user.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "2. Customer Dashboard",
+      "item": [
+        {
+          "name": "Get Customer Dashboard Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer dashboard summary retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const s = pm.response.json().data.summary;",
+                  "  pm.expect(s.currency).to.eql('INR');",
+                  "  pm.expect(s.account.id).to.eql(pm.collectionVariables.get('customer_id'));",
+                  "  pm.expect(s).to.have.property('servers');",
+                  "  pm.expect(s).to.have.property('subscriptions');",
+                  "  pm.expect(s).to.have.property('orders');",
+                  "  pm.expect(s).to.have.property('payments');",
+                  "  pm.expect(JSON.stringify(s)).to.not.include('passwordHash');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/dashboard/summary" }
+        }
+      ]
+    },
+    {
+      "name": "3. My VPS",
+      "item": [
+        {
+          "name": "Get My VPS Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('My VPS summary retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.summary).to.have.property('totalServers');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/summary" }
+        },
+        {
+          "name": "List My VPS Servers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('My VPS list retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.servers).to.be.an('array');",
+                  "  pm.expect(JSON.stringify(pm.response.json())).to.not.include('encryptedCredential');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.servers;",
+                  "  if (Array.isArray(list) && list.length > 0 && list[0].id) {",
+                  "    pm.collectionVariables.set('server_id', list[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/customer/servers?page=1&limit=20&sortBy=createdAt&sortOrder=desc"
+          }
+        },
+        {
+          "name": "Get My VPS Detail (Requires Provisioned Server Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Provisioned server_id exists and server detail returned without credentials', () => {",
+                  "  pm.expect(pm.collectionVariables.get('server_id'), 'Requires a provisioned server record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  const text = pm.response.text();",
+                  "  pm.expect(text).to.not.include('encryptedCredential');",
+                  "  pm.expect(text).to.not.include('providerServerId');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "description": "Requires an existing provisioned Server record assigned to Customer A.",
+            "url": "{{base_url}}/customer/servers/{{server_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. My Subscriptions",
+      "item": [
+        {
+          "name": "Get My Subscriptions Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Subscriptions summary retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.summary).to.have.property('totalSubscriptions');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/subscriptions/summary" }
+        },
+        {
+          "name": "List My Subscriptions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Subscriptions list retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.subscriptions).to.be.an('array');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.subscriptions;",
+                  "  if (Array.isArray(list) && list.length > 0 && list[0].id) {",
+                  "    pm.collectionVariables.set('subscription_id', list[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/customer/subscriptions?page=1&limit=20&sortBy=createdAt&sortOrder=desc"
+          }
+        },
+        {
+          "name": "Get My Subscription Detail (Requires Subscription Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Subscription detail returned', () => {",
+                  "  pm.expect(pm.collectionVariables.get('subscription_id'), 'Requires an existing subscription record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "description": "Requires an existing Subscription record assigned to Customer A.",
+            "url": "{{base_url}}/customer/subscriptions/{{subscription_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Order Management",
+      "item": [
+        {
+          "name": "List My Orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer orders listed with provisioningProgress', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.orders).to.be.an('array');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.orders;",
+                  "  if (Array.isArray(list) && list.length > 0 && list[0].id) {",
+                  "    pm.collectionVariables.set('order_id', list[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/orders?page=1&limit=20" }
+        },
+        {
+          "name": "Filter My Pending Payment Orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Filtered orders retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/orders?status=PENDING_PAYMENT&page=1&limit=10" }
+        },
+        {
+          "name": "Get My Order Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order detail returned with snapshots and paymentStatus', () => {",
+                  "  pm.expect(pm.collectionVariables.get('order_id')).to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.order).to.have.property('provisioningProgress');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/orders/{{order_id}}" }
+        },
+        {
+          "name": "Get Payments for My Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order payments retrieved', () => {",
+                  "  pm.expect(pm.collectionVariables.get('order_id')).to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/orders/{{order_id}}/payments" }
+        }
+      ]
+    },
+    {
+      "name": "6. Payment History",
+      "item": [
+        {
+          "name": "List My Payments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer payments listed', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.payments).to.be.an('array');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.payments;",
+                  "  if (Array.isArray(list) && list.length > 0 && list[0].id) {",
+                  "    pm.collectionVariables.set('payment_id', list[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/payments?page=1&limit=20&sortOrder=desc" }
+        },
+        {
+          "name": "Filter My Payments by Date Range",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Date-filtered payments retrieved', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments?page=1&limit=20&startDate=2026-11-01&endDate=2026-12-31"
+          }
+        },
+        {
+          "name": "Get My Payment Detail (Requires Payment Record)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payment detail retrieved without secrets', () => {",
+                  "  pm.expect(pm.collectionVariables.get('payment_id'), 'Requires an existing payment attempt').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.not.include('RAZORPAY_KEY_SECRET');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/payments/{{payment_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "7. Invoice Management",
+      "item": [
+        {
+          "name": "List My Invoices",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer invoices listed', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.invoices).to.be.an('array');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.invoices;",
+                  "  if (Array.isArray(list) && list.length > 0 && list[0].id) {",
+                  "    pm.collectionVariables.set('invoice_id', list[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/invoices?page=1&limit=20" }
+        },
+        {
+          "name": "Get My Invoice Detail (Requires Paid Invoice Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invoice detail returned', () => {",
+                  "  pm.expect(pm.collectionVariables.get('invoice_id'), 'Requires an existing paid invoice record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.invoice.isTaxInvoice).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "description": "Requires an issued/paid Invoice record generated from completed payment.",
+            "url": "{{base_url}}/customer/invoices/{{invoice_id}}"
+          }
+        },
+        {
+          "name": "Download My Invoice PDF (Requires Paid Invoice Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invoice PDF downloaded', () => {",
+                  "  pm.expect(pm.collectionVariables.get('invoice_id'), 'Requires an existing paid invoice record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "description": "Requires an issued/paid Invoice record.",
+            "url": "{{base_url}}/customer/invoices/{{invoice_id}}/download"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. VPS Upgrade Eligibility",
+      "item": [
+        {
+          "name": "Get Upgrade Options (Requires Active Server Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Upgrade options retrieved', () => {",
+                  "  pm.expect(pm.collectionVariables.get('server_id'), 'Requires an existing server record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.upgrade.prorationAvailable).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{server_id}}/upgrade-options" }
+        },
+        {
+          "name": "Get Upgrade Quote (Requires Active Server Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Authoritative upgrade quote calculated', () => {",
+                  "  pm.expect(pm.collectionVariables.get('server_id'), 'Requires an active server record').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "  const q = pm.response.json().data.quote;",
+                  "  pm.expect(q.prorationAvailable).to.eql(false);",
+                  "  pm.expect(q.proratedQuote).to.eql(null);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetPlanSlug\": \"{{target_plan_slug}}\",\n  \"billingCycle\": \"MONTHLY\"\n}"
+            },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/upgrade-quote"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Profile Management",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer profile retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const p = pm.response.json().data.profile;",
+                  "  pm.expect(p.role).to.eql('CUSTOMER');",
+                  "  pm.expect(JSON.stringify(p)).to.not.include('passwordHash');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/profile" }
+        },
+        {
+          "name": "Update My Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer profile updated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.profile.companyName).to.eql('Rajbull Test Labs');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"+91-9800000001\",\n  \"companyName\": \"Rajbull Test Labs\"\n}"
+            },
+            "url": "{{base_url}}/customer/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Account Security",
+      "item": [
+        {
+          "name": "List My Active Sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Active sessions listed without token hashes', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json().data.sessions;",
+                  "  pm.expect(list).to.be.an('array').and.not.empty;",
+                  "  pm.expect(pm.response.text()).to.not.include('tokenHash');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const list = pm.response.json().data && pm.response.json().data.sessions;",
+                  "  if (Array.isArray(list)) {",
+                  "    const other = list.find((s) => !s.isCurrent);",
+                  "    if (other && other.id) pm.collectionVariables.set('session_id', other.id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/security/sessions" }
+        },
+        {
+          "name": "Revoke Non-Current Session (Requires Second Session)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Non-current session revoked', () => {",
+                  "  pm.expect(pm.collectionVariables.get('session_id'), 'Requires a non-current active session').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "description": "Requires a second active session (e.g., after signing in twice cleanly).",
+            "url": "{{base_url}}/customer/security/sessions/{{session_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Customer Activity",
+      "item": [
+        {
+          "name": "List Customer Activity History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Customer activity retrieved without internal requestId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.activities).to.be.an('array');",
+                  "  pm.expect(pm.response.text()).to.not.include('requestId');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/activity?page=1&limit=20" }
+        }
+      ]
+    },
+    {
+      "name": "12. Negative Security Tests",
+      "item": [
+        {
+          "name": "Reject Unauthenticated Dashboard Access",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Unauthenticated dashboard rejected with 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/dashboard/summary" }
+        },
+        {
+          "name": "Reject Unauthenticated Invoice Download",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Unauthenticated invoice download rejected with 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/invoices/{{invoice_id}}/download" }
+        },
+        {
+          "name": "Reject Missing CSRF Token on Profile Update",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Missing CSRF rejected with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Blocked\"\n}" },
+            "url": "{{base_url}}/customer/profile"
+          }
+        },
+        {
+          "name": "Reject Invalid CSRF Token on Profile Update",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Invalid CSRF rejected with 403', () => pm.response.to.have.status(403));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "invalid.csrf.token" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Blocked\"\n}" },
+            "url": "{{base_url}}/customer/profile"
+          }
+        },
+        {
+          "name": "Reject Protected Role Change on Profile Update",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Protected role modification rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"role\": \"OWNER\"\n}" },
+            "url": "{{base_url}}/customer/profile"
+          }
+        },
+        {
+          "name": "Reject Direct Email Change on Profile Update",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Direct email change rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"attacker@example.com\"\n}" },
+            "url": "{{base_url}}/customer/profile"
+          }
+        },
+        {
+          "name": "Reject Client-Supplied Upgrade Price",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client upgrade price tampering rejected with 400', () => {",
+                  "  pm.expect(pm.collectionVariables.get('server_id'), 'Requires an existing server_id').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetPlanSlug\": \"{{target_plan_slug}}\",\n  \"pricePaise\": 100\n}"
+            },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/upgrade-quote"
+          }
+        },
+        {
+          "name": "Reject Cross-Customer Order Access",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Cross-customer order denied with 403', () => {",
+                  "  pm.expect(pm.collectionVariables.get('other_customer_order_id'), 'Set other_customer_order_id from Customer B').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/orders/{{other_customer_order_id}}" }
+        },
+        {
+          "name": "Reject Cross-Customer Server Access (Requires Server B Fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Cross-customer server denied with 403', () => {",
+                  "  pm.expect(pm.collectionVariables.get('other_customer_server_id'), 'Set other_customer_server_id from Customer B').to.be.a('string').and.not.empty;",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{other_customer_server_id}}" }
+        },
+        {
+          "name": "Reject Customer Access to Owner Admin Portal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Customer rejected from admin dashboard with 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/dashboard/summary" }
+        },
+        {
+          "name": "Reject Invalid Pagination Limit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Excessive pagination rejected with 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers?limit=500" }
+        }
+      ]
+    }
+  ]
+}

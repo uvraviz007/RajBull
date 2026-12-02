@@ -266,6 +266,7 @@ export async function loginCustomer(params: {
   email: string;
   password: string;
   ipAddress?: string | null;
+  userAgent?: string | null;
 }): Promise<{ session: CreatedSession; user: SafeUserProfile }> {
   const prisma = getPrismaClient();
   const normalizedEmail = params.email.trim().toLowerCase();
@@ -357,6 +358,8 @@ export async function loginCustomer(params: {
     userId: user.id,
     role: UserRole.CUSTOMER,
     mfaVerified: false,
+    userAgent: params.userAgent,
+    ipAddress: params.ipAddress,
   });
 
   await prisma.user.update({
