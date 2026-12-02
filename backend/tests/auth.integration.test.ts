@@ -659,4 +659,77 @@ describe('Phase 4 Authentication & Authorization Integration Suite', () => {
     expect(serializedLogs).not.toContain(ownerPw);
     expect(serializedLogs).not.toContain(manualKey);
   });
+
+  it('allows owner re-login and MFA verification when client still carries an existing or stale owner session cookie', async () => {
+    const ownerPw = 'OwnerSuperSecurePassphrase!2026';
+    await prisma.user.create({
+      data: {
+        fullName: 'RAJBULL Owner',
+        email: 'owner-relogin@example.com',
+        passwordHash: await hashPassword(ownerPw),
+        role: UserRole.OWNER,
+        status: UserStatus.ACTIVE,
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    const agent = request.agent(app);
+    let csrf = await getCsrf(agent);
+
+    // First login & MFA enrollment creates an active rb_owner_session cookie on the client
+    const enrollStep1 = await agent
+      .post('/api/admin/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'owner-relogin@example.com', password: ownerPw });
+    expect(enrollStep1.status).toBe(200);
+    csrf = enrollStep1.body.data.csrfToken as string;
+
+    const enrollStart = await agent
+      .post('/api/admin/auth/mfa/enroll/start')
+      .set('X-CSRF-Token', csrf);
+    expect(enrollStart.status).toBe(200);
+    const secret = enrollStart.body.data.manualEntryKey as string;
+
+    const totp = new OTPAuth.TOTP({
+      issuer: 'RAJBULL VPS',
+      label: 'owner-relogin@example.com',
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+      secret: OTPAuth.Secret.fromBase32(secret),
+    });
+
+    const enrollConfirm = await agent
+      .post('/api/admin/auth/mfa/enroll/confirm')
+      .set('X-CSRF-Token', csrf)
+      .send({ code: totp.generate() });
+    expect(enrollConfirm.status).toBe(200);
+    const recoveryCodes = enrollConfirm.body.data.recoveryCodes as string[];
+
+    // Simulate client still holding rb_owner_session without calling /logout first:
+    // Refresh admin CSRF token (issued for current owner session context), then run regular login Step 1
+    const adminCsrfRes = await agent.get('/api/admin/auth/csrf');
+    expect(adminCsrfRes.status).toBe(200);
+    csrf = adminCsrfRes.body.data.csrfToken as string;
+    const regularStep1 = await agent
+      .post('/api/admin/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'owner-relogin@example.com', password: ownerPw });
+    expect(regularStep1.status).toBe(200);
+    expect(regularStep1.body.data.mfaRequired).toBe(true);
+    expect(regularStep1.body.data.enrollmentRequired).toBe(false);
+    csrf = regularStep1.body.data.csrfToken as string;
+
+    // Step 2 MFA verify must accept the challenge-scoped CSRF token even if a stale session was previously held
+    const verifyRes = await agent
+      .post('/api/admin/auth/mfa/verify')
+      .set('X-CSRF-Token', csrf)
+      .send({ code: recoveryCodes[0]! });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.data.user.role).toBe('OWNER');
+
+    const meRes = await agent.get('/api/admin/auth/me');
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.mfaVerified).toBe(true);
+  });
 });

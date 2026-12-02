@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { env } from '../config/env.js';
 import { disconnectPrisma } from '../lib/prisma.js';
 import {
@@ -8,113 +9,64 @@ import {
   verifyOwnerCredentialsForMfaReset,
 } from '../services/mfa.service.js';
 
-async function askVisible(label: string): Promise<string> {
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: true,
-  });
-  try {
-    const answer = await rl.question(label);
-    return answer.trim();
-  } finally {
-    rl.close();
-  }
+interface InteractivePrompt {
+  askVisible: (label: string) => Promise<string>;
+  askHidden: (label: string) => Promise<string>;
+  close: () => void;
 }
 
 /**
- * Reads a hidden password directly from the TTY in raw mode so pasted secrets
- * (including bracketed-paste ANSI wrappers), backspaces, and line endings
- * behave reliably across macOS Terminal, iTerm2, and IDE terminals.
+ * Uses a single terminal-mode readline interface with a muted Writable stream and
+ * zero history retention so Node's stateful ANSI/CSI/bracketed-paste parser matches
+ * createOwner.ts without echoing passwords or leaking escape fragments.
  */
-async function askHidden(label: string): Promise<string> {
-  process.stdout.write(label);
-
-  return new Promise<string>((resolve, reject) => {
-    const stdin = process.stdin;
-    const wasRaw = Boolean(stdin.isRaw);
-    let value = '';
-    let settled = false;
-
-    const cleanup = () => {
-      stdin.off('data', onData);
-      if (stdin.isTTY) {
-        stdin.setRawMode(wasRaw);
+function createInteractivePrompt(): InteractivePrompt {
+  let muted = false;
+  const outputStream = new Writable({
+    write(chunk, encoding, callback) {
+      if (!muted) {
+        process.stdout.write(chunk, encoding);
       }
-      stdin.pause();
-    };
-
-    const finish = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      process.stdout.write('\n');
-      if (err) {
-        reject(err);
-      } else {
-        resolve(value);
-      }
-    };
-
-    const stripTerminalEscapes = (raw: string): string => {
-      let out = '';
-      let i = 0;
-      while (i < raw.length) {
-        if (raw.charCodeAt(i) === 27 && raw[i + 1] === '[') {
-          i += 2;
-          while (i < raw.length) {
-            const code = raw.charCodeAt(i);
-            i += 1;
-            if ((code >= 64 && code <= 90) || (code >= 97 && code <= 122) || code === 126) {
-              break;
-            }
-          }
-          continue;
-        }
-        out += raw[i];
-        i += 1;
-      }
-      return out;
-    };
-
-    const onData = (chunk: Buffer | string) => {
-      const str = stripTerminalEscapes(
-        Buffer.isBuffer(chunk) ? chunk.toString('utf8') : chunk,
-      );
-
-      for (const ch of str) {
-        if (ch === '\u0003') {
-          // Ctrl+C
-          finish(new Error('Cancelled by operator'));
-          return;
-        }
-        if (ch === '\r' || ch === '\n') {
-          finish();
-          return;
-        }
-        if (ch === '\u007f' || ch === '\b') {
-          if (value.length > 0) {
-            value = value.slice(0, -1);
-          }
-          continue;
-        }
-        if (ch === '\u0015') {
-          // Ctrl+U clears current line
-          value = '';
-          continue;
-        }
-        if (ch.charCodeAt(0) >= 32) {
-          value += ch;
-        }
-      }
-    };
-
-    if (stdin.isTTY) {
-      stdin.setRawMode(true);
-    }
-    stdin.resume();
-    stdin.on('data', onData);
+      callback();
+    },
   });
+
+  const rl = createInterface({
+    input: process.stdin,
+    output: outputStream,
+    terminal: true,
+    historySize: 0,
+  });
+
+  const abortController = new AbortController();
+  rl.on('SIGINT', () => {
+    muted = false;
+    process.stdout.write('\n');
+    abortController.abort(new Error('Cancelled by operator'));
+  });
+
+  return {
+    async askVisible(label: string): Promise<string> {
+      muted = false;
+      process.stdout.write(label);
+      const answer = await rl.question('', { signal: abortController.signal });
+      return answer.trim();
+    },
+    async askHidden(label: string): Promise<string> {
+      process.stdout.write(label);
+      muted = true;
+      try {
+        return await rl.question('', { signal: abortController.signal });
+      } finally {
+        muted = false;
+        process.stdout.write('\n');
+      }
+    },
+    close() {
+      muted = false;
+      rl.close();
+    },
+  };
 }
 
 async function main(): Promise<void> {
@@ -145,10 +97,12 @@ async function main(): Promise<void> {
     return;
   }
 
+  const prompt = createInteractivePrompt();
+
   try {
     console.log('\n=== RAJBULL VPS — Administrative Owner MFA Reset (Development Only) ===\n');
 
-    const rawEmail = await askVisible('Owner Email: ');
+    const rawEmail = await prompt.askVisible('Owner Email: ');
     const email = rawEmail.toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       console.error('Invalid email address format.');
@@ -156,7 +110,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const password = await askHidden('Current Owner Password: ');
+    const password = await prompt.askHidden('Current Owner Password: ');
     if (!password) {
       console.error('Password is required.');
       process.exitCode = 1;
@@ -174,7 +128,7 @@ async function main(): Promise<void> {
     console.log('  - Require fresh TOTP MFA enrollment on the very next owner login.');
     console.log('  - Preserve the owner account, password, role, verification status, and all business data.\n');
 
-    const confirmation = await askVisible(
+    const confirmation = await prompt.askVisible(
       `Type "${OWNER_MFA_RESET_CONFIRMATION_PHRASE}" to confirm: `,
     );
 
@@ -203,6 +157,7 @@ async function main(): Promise<void> {
     );
     process.exitCode = 1;
   } finally {
+    prompt.close();
     await disconnectPrisma();
   }
 }

@@ -67,8 +67,14 @@
               "script": {
                 "exec": [
                   "pm.test('Admin CSRF token issued', () => pm.response.to.have.status(200));",
-                  "const token = pm.response.json().data.csrfToken;",
-                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -84,8 +90,14 @@
               "script": {
                 "exec": [
                   "pm.test('Owner MFA challenge issued', () => pm.response.to.have.status(200));",
-                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
-                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -137,8 +149,14 @@
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().data.recoveryCodes).to.be.an('array').with.lengthOf(10);",
                   "});",
-                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
-                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -165,8 +183,16 @@
               "script": {
                 "exec": [
                   "pm.test('Owner MFA authenticated', () => pm.response.to.have.status(200));",
-                  "const token = pm.response.json().data && pm.response.json().data.csrfToken;",
-                  "if (token) pm.collectionVariables.set('admin_csrf_token', token);"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "  const user = body.data && body.data.user;",
+                  "  if (user && user.id) pm.collectionVariables.set('owner_id', user.id);",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -193,8 +219,141 @@
               "script": {
                 "exec": [
                   "pm.test('Owner profile retrieved', () => pm.response.to.have.status(200));",
-                  "const user = pm.response.json().data && pm.response.json().data.user;",
-                  "if (user && user.id) pm.collectionVariables.set('owner_id', user.id);"
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const user = body.user || (body.data && body.data.user);",
+                  "  if (user && user.id) pm.collectionVariables.set('owner_id', user.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "Owner Regular Login",
+      "item": [
+        {
+          "name": "Fetch Admin CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin CSRF token issued', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA challenge issued', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.mfaRequired).to.eql(true);",
+                  "  pm.expect(body.data.enrollmentRequired).to.eql(false);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner MFA authenticated', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.user.role).to.eql('OWNER');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.data && body.data.csrfToken;",
+                  "  if (token) {",
+                  "    pm.collectionVariables.set('admin_csrf_token', token);",
+                  "    if (pm.environment.has('admin_csrf_token')) pm.environment.set('admin_csrf_token', token);",
+                  "  }",
+                  "  const user = body.data && body.data.user;",
+                  "  if (user && user.id) pm.collectionVariables.set('owner_id', user.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}"
+            },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        },
+        {
+          "name": "Get Authenticated Owner Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Owner profile retrieved', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.user.role).to.eql('OWNER');",
+                  "  pm.expect(body.user.mfaVerified).to.eql(true);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.user && body.user.id) pm.collectionVariables.set('owner_id', body.user.id);",
+                  "}"
                 ],
                 "type": "text/javascript"
               }

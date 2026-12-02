@@ -12,11 +12,14 @@ export function resolveCsrfAuthContext(req: Request): string {
   const isAdminScope = req.originalUrl.startsWith('/api/admin');
 
   if (isAdminScope) {
+    const challengeCookie = cookies[COOKIE_NAMES.OWNER_MFA_CHALLENGE];
+    if (req.originalUrl.startsWith('/api/admin/auth/mfa/') && challengeCookie) {
+      return `challenge:${hashToken(challengeCookie).slice(0, 24)}`;
+    }
     const ownerCookie = cookies[COOKIE_NAMES.OWNER_SESSION];
     if (ownerCookie) {
       return `owner:${hashToken(ownerCookie).slice(0, 24)}`;
     }
-    const challengeCookie = cookies[COOKIE_NAMES.OWNER_MFA_CHALLENGE];
     if (challengeCookie) {
       return `challenge:${hashToken(challengeCookie).slice(0, 24)}`;
     }

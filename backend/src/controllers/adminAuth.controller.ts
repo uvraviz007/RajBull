@@ -48,6 +48,9 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
 
     ownerLoginFailureLimiter.reset(req);
 
+    // Clear any prior/stale owner session cookie so subsequent challenge-scoped
+    // CSRF checks and MFA verification operate solely on the new challenge context.
+    res.clearCookie(COOKIE_NAMES.OWNER_SESSION, buildClearCookieOptions('/'));
     res.cookie(
       COOKIE_NAMES.OWNER_MFA_CHALLENGE,
       challenge.rawChallengeToken,

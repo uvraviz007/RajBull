@@ -410,4 +410,165 @@ describe('Administrative Owner MFA Reset Suite', () => {
     expect(await prisma.plan.count({ where: { id: ctx.plan.id } })).toBe(1);
     expect(await prisma.order.count({ where: { id: ctx.order.id } })).toBe(1);
   });
+
+  it('captures manually typed and pasted passwords cleanly and rejects incorrect credentials in interactive resetOwnerMfa CLI', async () => {
+    const runResetCliInPty = async (params: {
+      emailInput: string;
+      password: string;
+      mode: 'typed' | 'pasted' | 'wrong';
+      confirmationPhrase?: string;
+    }): Promise<{ exitCode: number; stdout: string }> => {
+      const scriptDriver = `
+import pty, os, time, select, sys
+
+def main():
+    email_input = sys.argv[1]
+    password = sys.argv[2]
+    mode = sys.argv[3]
+    confirmation = sys.argv[4]
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("npx", ["npx", "tsx", "src/scripts/resetOwnerMfa.ts"])
+    else:
+        out = b""
+        def read_until(marker, timeout=10):
+            nonlocal out
+            end = time.time() + timeout
+            while marker not in out and time.time() < end:
+                r, _, _ = select.select([fd], [], [], 0.05)
+                if r:
+                    try:
+                        d = os.read(fd, 4096)
+                        if not d:
+                            break
+                        out += d
+                    except OSError:
+                        break
+
+        def read_to_eof(timeout=10):
+            nonlocal out
+            end = time.time() + timeout
+            while time.time() < end:
+                r, _, _ = select.select([fd], [], [], 0.05)
+                if r:
+                    try:
+                        d = os.read(fd, 4096)
+                        if not d:
+                            break
+                        out += d
+                    except OSError:
+                        break
+
+        read_until(b"Owner Email:")
+        os.write(fd, f"{email_input}\\r".encode("utf8"))
+        read_until(b"Current Owner Password:")
+
+        if mode == "typed":
+            # Simulate human keystrokes with a typo + backspace correction
+            for ch in password[:4]:
+                os.write(fd, ch.encode("utf8"))
+                time.sleep(0.01)
+            os.write(fd, b"Z")
+            time.sleep(0.01)
+            os.write(fd, b"\\x7f")
+            for ch in password[4:]:
+                os.write(fd, ch.encode("utf8"))
+                time.sleep(0.01)
+            os.write(fd, b"\\r")
+        elif mode == "pasted":
+            # Simulate split bracketed paste + stray SS3 key escape
+            os.write(fd, b"\\x1b")
+            time.sleep(0.03)
+            os.write(fd, b"[200~" + password[:8].encode("utf8"))
+            time.sleep(0.03)
+            os.write(fd, b"\\x1bOA" + password[8:].encode("utf8") + b"\\x1b[201~\\r")
+        else:
+            os.write(fd, (password + "\\r").encode("utf8"))
+
+        if mode != "wrong":
+            read_until(b"to confirm:")
+            os.write(fd, (confirmation + "\\r").encode("utf8"))
+
+        read_to_eof()
+        os.close(fd)
+        _, status = os.waitpid(pid, 0)
+        sys.stdout.write(out.decode("utf8", "replace"))
+        sys.exit(os.waitstatus_to_exitcode(status))
+
+main()
+`;
+
+      try {
+        const { stdout } = await execFileAsync(
+          'python3',
+          [
+            '-c',
+            scriptDriver,
+            params.emailInput,
+            params.password,
+            params.mode,
+            params.confirmationPhrase ?? 'RESET OWNER MFA',
+          ],
+          {
+            cwd: process.cwd(),
+            env: {
+              ...process.env,
+              NODE_ENV: 'development',
+              DATABASE_URL: process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL,
+            },
+          },
+        );
+        return { exitCode: 0, stdout };
+      } catch (err: unknown) {
+        const execErr = err as { code?: number; stdout?: string };
+        return { exitCode: execErr.code ?? 1, stdout: execErr.stdout ?? '' };
+      }
+    };
+
+    // 1. Wrong password in interactive PTY is rejected without mutating MFA state
+    const ctx1 = await setupEnrolledOwnerWithSessionAndBusinessData();
+    const wrongResult = await runResetCliInPty({
+      emailInput: ctx1.ownerEmail,
+      password: 'WrongOwnerPassword!2026',
+      mode: 'wrong',
+    });
+    expect(wrongResult.exitCode).toBe(1);
+    expect(wrongResult.stdout).toContain(
+      'Owner authentication failed. Verify email and password.',
+    );
+    expect(await prisma.userMfa.count({ where: { userId: ctx1.owner.id } })).toBe(1);
+
+    // 2. Manually typed password (with backspace edit) succeeds and resets MFA
+    const typedResult = await runResetCliInPty({
+      emailInput: `  ${ctx1.ownerEmail.toUpperCase()}  `,
+      password: ctx1.ownerPassword,
+      mode: 'typed',
+    });
+    expect(typedResult.exitCode).toBe(0);
+    expect(typedResult.stdout).toContain(
+      `Owner MFA reset completed for ${ctx1.ownerEmail}.`,
+    );
+    expect(typedResult.stdout).not.toContain(ctx1.ownerPassword);
+    expect(await prisma.userMfa.count({ where: { userId: ctx1.owner.id } })).toBe(0);
+    expect(await prisma.mfaRecoveryCode.count({ where: { userId: ctx1.owner.id } })).toBe(0);
+    expect((await ctx1.ownerAgent.get('/api/admin/auth/me')).status).toBe(401);
+
+    // 3. Clean DB and verify split bracketed-paste password succeeds and resets MFA
+    await cleanTestDb();
+    const ctx2 = await setupEnrolledOwnerWithSessionAndBusinessData();
+    const pastedResult = await runResetCliInPty({
+      emailInput: ctx2.ownerEmail,
+      password: ctx2.ownerPassword,
+      mode: 'pasted',
+    });
+    expect(pastedResult.exitCode).toBe(0);
+    expect(pastedResult.stdout).toContain(
+      `Owner MFA reset completed for ${ctx2.ownerEmail}.`,
+    );
+    expect(pastedResult.stdout).not.toContain(ctx2.ownerPassword);
+    expect(await prisma.userMfa.count({ where: { userId: ctx2.owner.id } })).toBe(0);
+    expect(await prisma.mfaRecoveryCode.count({ where: { userId: ctx2.owner.id } })).toBe(0);
+    expect((await ctx2.ownerAgent.get('/api/admin/auth/me')).status).toBe(401);
+  });
 });
