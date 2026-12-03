@@ -255,6 +255,13 @@ export interface ApiOrder {
   items: ApiOrderItem[];
   paymentStatus?: string;
   payments?: ApiOrderPaymentSummary[];
+  provisioningProgress?: {
+    orderStatus: OrderStatus;
+    totalUnits: number;
+    provisionedServers: number;
+    activeServers: number;
+    pendingUnits: number;
+  };
   provisioning?: {
     totalUnits: number;
     provisionedServers: number;

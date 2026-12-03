@@ -13,12 +13,36 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function CheckoutGate() {
-  await requireServerCustomer("/checkout");
+function buildCheckoutReturnPath(
+  params: Record<string, string | string[] | undefined>,
+): string {
+  const qs = new URLSearchParams();
+  for (const key of ["plan", "os", "cycle", "qty", "hostname"] as const) {
+    const raw = params[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (value && value.trim()) {
+      qs.set(key, value.trim());
+    }
+  }
+  const encoded = qs.toString();
+  return encoded ? `/checkout?${encoded}` : "/checkout";
+}
+
+async function CheckoutGate({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const resolvedSearchParams = await searchParams;
+  await requireServerCustomer(buildCheckoutReturnPath(resolvedSearchParams));
   return <CheckoutReview />;
 }
 
-export default function CheckoutPage() {
+export default function CheckoutPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <div className="py-12 sm:py-16">
       <Container>
@@ -48,7 +72,7 @@ export default function CheckoutPage() {
             </div>
           }
         >
-          <CheckoutGate />
+          <CheckoutGate searchParams={searchParams} />
         </Suspense>
       </Container>
     </div>

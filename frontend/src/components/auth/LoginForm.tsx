@@ -26,6 +26,11 @@ export function LoginForm() {
 
   const initialEmail = searchParams.get("email") ?? "";
   const isVerifiedRedirect = searchParams.get("verified") === "1";
+  const rawNext = searchParams.get("next");
+  const safeNext = rawNext ? sanitizeInternalRedirect(rawNext, "") : "";
+  const registerHref = safeNext
+    ? `/register?next=${encodeURIComponent(safeNext)}`
+    : "/register";
 
   const [manualEmail, setManualEmail] = useState<string | null>(null);
   const email = manualEmail ?? initialEmail;
@@ -202,7 +207,7 @@ export function LoginForm() {
         <p className="border-t border-[var(--border-default)] pt-4 text-center text-sm text-[var(--text-muted)]">
           New to RAJBULL VPS?{" "}
           <Link
-            href="/register"
+            href={registerHref}
             className="font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline"
           >
             Create an account

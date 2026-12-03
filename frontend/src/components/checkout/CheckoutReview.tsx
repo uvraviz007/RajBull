@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
+import { ApiClientError } from "@/lib/apiClient";
 import { formatBandwidth, formatPaiseToInr, formatRam } from "@/services/catalogService";
 import {
   createOrder,
@@ -45,7 +46,7 @@ function parseQty(raw: string | null): number {
 export function CheckoutReview() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, setUser } = useAuth();
 
   const planSlug = searchParams.get("plan")?.trim() ?? "";
   const operatingSystemId = searchParams.get("os")?.trim() ?? "";
@@ -69,6 +70,7 @@ export function CheckoutReview() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const hasValidParams = Boolean(planSlug && operatingSystemId);
@@ -95,6 +97,11 @@ export function CheckoutReview() {
       setQuote(serverQuote);
       setQuoteError(null);
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setUser(null);
+        router.replace(`/login?next=${encodeURIComponent(currentCheckoutUrl)}`);
+        return;
+      }
       setQuoteError(
         err instanceof Error
           ? err.message
@@ -103,7 +110,7 @@ export function CheckoutReview() {
     } finally {
       setLoadingQuote(false);
     }
-  }, [hasValidParams, planSlug, operatingSystemId, billingCycle, quantity, hostname]);
+  }, [hasValidParams, planSlug, operatingSystemId, billingCycle, quantity, hostname, router, currentCheckoutUrl, setUser]);
 
   useEffect(() => {
     if (authLoading || !user || user.role !== "CUSTOMER") {
@@ -128,6 +135,11 @@ export function CheckoutReview() {
       })
       .catch((err) => {
         if (!active) return;
+        if (err instanceof ApiClientError && err.status === 401) {
+          setUser(null);
+          router.replace(`/login?next=${encodeURIComponent(currentCheckoutUrl)}`);
+          return;
+        }
         setQuoteError(
           err instanceof Error
             ? err.message
@@ -148,6 +160,9 @@ export function CheckoutReview() {
     billingCycle,
     quantity,
     hostname,
+    router,
+    currentCheckoutUrl,
+    setUser,
   ]);
 
   const handleRetryQuote = () => {
@@ -157,7 +172,8 @@ export function CheckoutReview() {
   };
 
   const handlePlaceOrder = async () => {
-    if (!quote || submitting || !user?.emailVerified) return;
+    if (!quote || submitting || submittingRef.current || !user?.emailVerified) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -172,11 +188,20 @@ export function CheckoutReview() {
       });
       router.push(`/orders/${result.order.id}?created=1`);
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        setUser(null);
+        router.replace(`/login?next=${encodeURIComponent(currentCheckoutUrl)}`);
+        return;
+      }
+      if (err instanceof ApiClientError && err.code === "IDEMPOTENCY_KEY_CONFLICT") {
+        idempotencyKeyRef.current = generateIdempotencyKey();
+      }
       setSubmitError(
         err instanceof Error
           ? err.message
           : "Failed to place your order. Please try again.",
       );
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -369,7 +394,7 @@ export function CheckoutReview() {
 
             <div className="flex items-center justify-between pt-2">
               <Link
-                href={`/configure/${encodeURIComponent(quote.planSlug)}?cycle=${quote.billingCycle}`}
+                href={`/configure/${encodeURIComponent(quote.planSlug)}?cycle=${quote.billingCycle}&os=${encodeURIComponent(quote.operatingSystemId)}&qty=${quote.quantity}${quote.hostname ? `&hostname=${encodeURIComponent(quote.hostname)}` : ""}`}
                 className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
               >
                 Modify Configuration
@@ -430,6 +455,12 @@ export function CheckoutReview() {
                   <dd className="font-medium">-{formatPaiseToInr(quote.discountPaise)}</dd>
                 </div>
               )}
+              <div className="flex justify-between border-t border-[var(--border-default)] pt-2">
+                <dt className="text-[var(--text-muted)]">Subtotal</dt>
+                <dd className="font-medium text-[var(--text-primary)]">
+                  {formatPaiseToInr(quote.subtotalPaise - quote.discountPaise)}
+                </dd>
+              </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--text-muted)]">
                   Tax ({(quote.taxRateBps / 100).toFixed(quote.taxRateBps % 100 === 0 ? 0 : 2)}%)

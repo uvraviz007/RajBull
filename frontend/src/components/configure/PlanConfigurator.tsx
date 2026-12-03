@@ -44,6 +44,12 @@ function normalizeInitialCycle(raw: string | null): BillingCycleCode {
   return "MONTHLY";
 }
 
+function normalizeInitialQty(raw: string | null): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return 1;
+  return n;
+}
+
 export function PlanConfigurator() {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
@@ -51,15 +57,21 @@ export function PlanConfigurator() {
   const slug = typeof params?.slug === "string" ? params.slug : "";
 
   const [plan, setPlan] = useState<ApiPlan | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(slug));
   const [error, setError] = useState<{ message: string; isNotFound: boolean } | null>(null);
 
   const [selectedCycle, setSelectedCycle] = useState<BillingCycleCode>(() =>
     normalizeInitialCycle(searchParams.get("cycle")),
   );
-  const [selectedOsId, setSelectedOsId] = useState<string>("");
-  const [hostname, setHostname] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [selectedOsId, setSelectedOsId] = useState<string>(
+    () => searchParams.get("os")?.trim() ?? "",
+  );
+  const [hostname, setHostname] = useState(
+    () => searchParams.get("hostname")?.trim().toLowerCase() ?? "",
+  );
+  const [quantity, setQuantity] = useState(() =>
+    normalizeInitialQty(searchParams.get("qty")),
+  );
 
   const applyLoadedPlan = useCallback((loaded: ApiPlan) => {
     setPlan(loaded);
@@ -408,7 +420,19 @@ export function PlanConfigurator() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            {plan.operatingSystems.length === 0 ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning)]"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  No compatible operating systems are currently enabled for this plan. Please
+                  select another VPS tier.
+                </span>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
               {plan.operatingSystems.map((os) => {
                 const selected = os.id === selectedOsId;
                 return (
@@ -442,7 +466,8 @@ export function PlanConfigurator() {
                   </button>
                 );
               })}
-            </div>
+              </div>
+            )}
 
             {selectedOs?.requiresLicense && (
               <div
@@ -492,7 +517,7 @@ export function PlanConfigurator() {
                 onChange={(e) => setQuantity(Number(e.target.value))}
                 className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
               >
-                {[1, 2, 3, 4, 5].map((num) => (
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
                   <option key={num} value={num}>
                     {num} {num === 1 ? "Instance" : "Instances"}
                   </option>

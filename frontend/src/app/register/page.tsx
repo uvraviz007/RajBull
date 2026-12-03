@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { RegisterForm } from "@/components/auth/RegisterForm";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Container } from "@/components/ui/Container";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export const metadata: Metadata = {
   title: "Get Started — Create Account",
@@ -13,7 +15,9 @@ export default function RegisterPage() {
     <section className="py-12 sm:py-16">
       <Container>
         <Breadcrumb items={[{ label: "Get Started" }]} className="mb-8" />
-        <RegisterForm />
+        <Suspense fallback={<Skeleton className="mx-auto h-96 max-w-lg" />}>
+          <RegisterForm />
+        </Suspense>
       </Container>
     </section>
   );

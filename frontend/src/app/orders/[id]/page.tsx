@@ -12,12 +12,22 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function OrderDetailGate() {
-  await requireServerCustomer("/orders");
+async function OrderDetailGate({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const safePath = id ? `/orders/${encodeURIComponent(id)}` : "/orders";
+  await requireServerCustomer(safePath);
   return <OrderDetailView />;
 }
 
-export default function OrderDetailPage() {
+export default function OrderDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   return (
     <div className="py-12 sm:py-16">
       <Container>
@@ -36,7 +46,7 @@ export default function OrderDetailPage() {
         </div>
 
         <Suspense fallback={<Skeleton className="h-80 w-full" />}>
-          <OrderDetailGate />
+          <OrderDetailGate params={params} />
         </Suspense>
       </Container>
     </div>

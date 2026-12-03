@@ -78,7 +78,7 @@ export default function WindowsVpsPage() {
               </h1>
               <p className="max-w-2xl text-base leading-relaxed text-[var(--text-on-dark-muted)] sm:text-lg">
                 Designed for Windows-based applications and Remote Desktop (RDP) workflows,
-                with transparent INR (₹) sample pricing and manual owner-verified provisioning.
+                with live catalog INR (₹) pricing and manual owner-verified provisioning.
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
                 <a href="#windows-plans" className={buttonClasses({ variant: "highlight", size: "lg" })}>

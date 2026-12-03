@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient, ApiClientError } from "@/lib/apiClient";
-import { isValidEmail } from "@/utils/validation";
+import { isValidEmail, sanitizeInternalRedirect } from "@/utils/validation";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -91,6 +91,8 @@ export function VerifyEmailView() {
   const tokenFromUrl = (searchParams.get("token") ?? "").trim();
   const emailFromUrl = (searchParams.get("email") ?? "").trim().toLowerCase();
   const sentInitial = searchParams.get("sent") === "1";
+  const rawNext = searchParams.get("next");
+  const safeNext = rawNext ? sanitizeInternalRedirect(rawNext, "") : "";
 
   const [manualToken, setManualToken] = useState<string | null>(null);
   const [manualResendEmail, setManualResendEmail] = useState<string | null>(null);
@@ -163,14 +165,15 @@ export function VerifyEmailView() {
   useEffect(() => {
     if (!verifiedMessage) return;
     const redirectEmail = verifiedEmail || emailFromUrl;
-    const target = redirectEmail
-      ? `/login?verified=1&email=${encodeURIComponent(redirectEmail)}`
-      : "/login?verified=1";
+    const qs = new URLSearchParams({ verified: "1" });
+    if (redirectEmail) qs.set("email", redirectEmail);
+    if (safeNext) qs.set("next", safeNext);
+    const target = `/login?${qs.toString()}`;
     const timeout = window.setTimeout(() => {
       router.replace(target);
     }, 1800);
     return () => window.clearTimeout(timeout);
-  }, [verifiedMessage, verifiedEmail, emailFromUrl, router]);
+  }, [verifiedMessage, verifiedEmail, emailFromUrl, safeNext, router]);
 
   const handleManualVerify = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -268,16 +271,18 @@ export function VerifyEmailView() {
       setResendMessage(null);
       setResendError(null);
       setVerifyError(null);
-      router.push("/register");
+      router.push(safeNext ? `/register?next=${encodeURIComponent(safeNext)}` : "/register");
       router.refresh();
     } finally {
       setSwitchingAccount(false);
     }
   };
 
-  const loginHref = activeEmail
-    ? `/login?email=${encodeURIComponent(activeEmail)}`
-    : "/login";
+  const loginQs = new URLSearchParams();
+  if (activeEmail) loginQs.set("email", activeEmail);
+  if (safeNext) loginQs.set("next", safeNext);
+  const loginHref = loginQs.toString() ? `/login?${loginQs.toString()}` : "/login";
+  const registerHref = safeNext ? `/register?next=${encodeURIComponent(safeNext)}` : "/register";
 
   return (
     <div className="mx-auto grid max-w-2xl gap-6">
@@ -465,7 +470,7 @@ export function VerifyEmailView() {
               Use a different email
             </Button>
             <Link
-              href="/register"
+              href={registerHref}
               className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
             >
               Back to registration

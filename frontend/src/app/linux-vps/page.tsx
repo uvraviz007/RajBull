@@ -65,7 +65,7 @@ const LINUX_FEATURES = [
   },
   {
     title: "Predictable Monthly INR Tiers",
-    description: "Clear sample resource tiers scaled from 1 vCPU / 2 GB RAM up to 8 vCPU / 16 GB RAM.",
+    description: "Clear Linux compute tiers retrieved directly from the live RAJBULL VPS catalog.",
     icon: <Shield className="h-5 w-5" />,
     accent: "secondary" as const,
   },

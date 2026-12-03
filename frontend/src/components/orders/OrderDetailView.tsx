@@ -217,14 +217,16 @@ export function OrderDetailView() {
   const hasFailedAttempt = payments.some((p) => p.status === "FAILED");
   const isProvisioned =
     order.status === "FULFILLED" || order.status === "ACTIVE";
+  const isProvisioningInProgress = order.status === "PROVISIONING";
   const isPaidAwaitingProvisioning =
-    order.status === "PAID" ||
-    order.status === "AWAITING_PROVISIONING" ||
-    order.status === "PROVISIONING";
+    order.status === "PAID" || order.status === "AWAITING_PROVISIONING";
+  const isFailedOrder = order.status === "FAILED";
+  const isCancelledOrRefunded =
+    order.status === "CANCELLED" || order.status === "REFUNDED";
 
   return (
     <div className="space-y-6">
-      {isNewlyCreated && order.status === "PENDING_PAYMENT" && (
+      {canPay && (
         <div
           role="status"
           className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning)]"
@@ -232,12 +234,13 @@ export function OrderDetailView() {
           <Clock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-semibold">
-              Order Recorded — Ready for Payment ({order.orderNumber})
+              {isNewlyCreated
+                ? `Order Recorded — Ready for Payment (${order.orderNumber})`
+                : `Payment Pending (${order.orderNumber})`}
             </p>
             <p className="mt-1 text-[var(--text-secondary)]">
-              Your order is locked with status <strong>PENDING PAYMENT</strong>. Use Razorpay
-              Checkout on the right to complete your INR payment and move your order into the
-              manual provisioning queue.
+              Your order is saved with status <strong>PENDING PAYMENT</strong>. Provisioning begins
+              only after your INR payment is completed and verified via Razorpay Checkout.
             </p>
           </div>
         </div>
@@ -251,15 +254,62 @@ export function OrderDetailView() {
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-semibold">
-              Payment Confirmed — Manual Provisioning in Progress
+              Payment Verified — Awaiting Manual Provisioning
             </p>
             <p className="mt-1 text-[var(--text-secondary)]">
-              Your INR payment has been captured. The RAJBULL VPS owner will manually provision
-              your server and deliver access details to your{" "}
+              Your INR payment is verified and your order is queued for manual owner provisioning.
+              Server credentials will appear in your{" "}
               <Link href="/dashboard/servers" className="font-semibold underline">
                 Client Servers
               </Link>{" "}
-              portal.
+              dashboard once setup completes.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isProvisioningInProgress && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info)]"
+        >
+          <Server className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              Provisioning in Progress
+              {order.provisioningProgress
+                ? ` (${order.provisioningProgress.provisionedServers} of ${order.provisioningProgress.totalUnits} servers ready)`
+                : ""}
+            </p>
+            <p className="mt-1 text-[var(--text-secondary)]">
+              The RAJBULL VPS operations team is actively provisioning your server(s). Credentials
+              and IP details are withheld until provisioning completes.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isFailedOrder && (
+        <ErrorMessage
+          title="Provisioning Failed"
+          message="Provisioning encountered an issue for this order. No active server credentials are available until the owner reviews or retries provisioning."
+        />
+      )}
+
+      {isCancelledOrRefunded && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-error-border)] bg-[var(--color-error-bg)] p-4 text-sm text-[var(--color-error)]"
+        >
+          <Ban className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              Order {order.status === "REFUNDED" ? "Refunded" : "Cancelled"}
+            </p>
+            <p className="mt-1 text-[var(--text-secondary)]">
+              {order.status === "REFUNDED"
+                ? "This order has been refunded and will not be provisioned."
+                : "This order was cancelled while unpaid and will not be provisioned."}
             </p>
           </div>
         </div>
@@ -371,10 +421,11 @@ export function OrderDetailView() {
                   </dd>
                 </div>
                 <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
-                  <dt className="text-xs text-[var(--text-muted)]">Network &amp; Billing</dt>
+                  <dt className="text-xs text-[var(--text-muted)]">Network, Billing &amp; Quantity</dt>
                   <dd className="mt-1 font-semibold text-[var(--text-primary)]">
                     {planSnap?.bandwidthLimitGB ? formatBandwidth(planSnap.bandwidthLimitGB) : "-"}{" "}
-                    • {planSnap?.ipv4Count ?? 1} IPv4 • {item?.billingCycle}
+                    • {planSnap?.ipv4Count ?? 1} IPv4 • {item?.billingCycle} • Qty{" "}
+                    {item?.quantity ?? 1}
                   </dd>
                 </div>
               </dl>

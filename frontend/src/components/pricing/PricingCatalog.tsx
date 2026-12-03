@@ -97,6 +97,18 @@ export function PricingCatalog() {
     };
   }, [category, availability, billingCycle, sortOption, refreshKey]);
 
+  useEffect(() => {
+    if (
+      !loading &&
+      !error &&
+      plans.length > 0 &&
+      typeof window !== "undefined" &&
+      window.location.hash === "#compare-plans"
+    ) {
+      document.getElementById("compare-plans")?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [loading, error, plans.length]);
+
   const handleCategoryChange = (next: CategoryFilter) => {
     setLoading(true);
     setCategoryOverride({ url: urlCategoryParam, value: next });

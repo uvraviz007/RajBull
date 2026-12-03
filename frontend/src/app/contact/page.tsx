@@ -67,7 +67,7 @@ export default function ContactPage() {
               </div>
               <CardTitle>Order &amp; Provisioning Updates</CardTitle>
               <CardDescription>
-                How order progress will be communicated in upcoming phases.
+                How order payments and provisioning progress are communicated.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-[var(--text-secondary)]">

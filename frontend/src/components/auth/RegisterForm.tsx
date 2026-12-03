@@ -3,7 +3,7 @@
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -19,6 +19,7 @@ import {
   isValidEmail,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  sanitizeInternalRedirect,
 } from "@/utils/validation";
 
 const STRENGTH_BAR_COLORS = [
@@ -35,8 +36,12 @@ const STRENGTH_BAR_COLORS = [
  */
 export function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isLoading: authLoading } = useAuth();
   const { addToast } = useToast();
+
+  const rawNext = searchParams.get("next");
+  const safeNext = rawNext ? sanitizeInternalRedirect(rawNext, "") : "";
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -50,9 +55,9 @@ export function RegisterForm() {
 
   useEffect(() => {
     if (!authLoading && user?.role === "CUSTOMER" && user.emailVerified) {
-      router.replace("/dashboard");
+      router.replace(safeNext || "/dashboard");
     }
-  }, [authLoading, user, router]);
+  }, [authLoading, user, router, safeNext]);
 
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
@@ -117,9 +122,14 @@ export function RegisterForm() {
         title: "Verification email sent",
         description: "Check your email to verify your account before signing in.",
       });
-      router.push(
-        `/verify-email?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
-      );
+      const verifyQs = new URLSearchParams({
+        email: normalizedEmail,
+        sent: "1",
+      });
+      if (safeNext) {
+        verifyQs.set("next", safeNext);
+      }
+      router.push(`/verify-email?${verifyQs.toString()}`);
     } catch (error) {
       if (error instanceof ApiClientError) {
         setFormError(error.message);
@@ -283,7 +293,7 @@ export function RegisterForm() {
         <p className="border-t border-[var(--border-default)] pt-4 text-center text-sm text-[var(--text-muted)]">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login"}
             className="font-semibold text-[var(--color-primary)] hover:text-[var(--color-highlight)] hover:underline"
           >
             Sign in

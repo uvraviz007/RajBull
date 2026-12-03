@@ -15,5 +15,9 @@
 - **Isolated Synthetic Webhook Test Server:** Port `5002` against `rajbull_vps_test` (`npm run webhook:test:server`).
 - **Isolated Manual Provisioning Test Server:** Port `5003` against `rajbull_vps_test` (`npm run provisioning:test:server`).
 - **Isolated Monitoring Test Server:** Port `5004` against `rajbull_vps_test` (`npm run monitoring:test:server`).
-- **Monitoring Agent Auth & Telemetry:** Server-scoped `<credentialIdentifier>.<secret>` tokens hashed via `MONITORING_TOKEN_HMAC_SECRET` (`POST /api/monitoring/metrics`, explicit `NOT_CONFIGURED` state for unconfigured VPSs, PostgreSQL job leases + 5m/1h/1d rollups).
+- **Monitoring Agent Auth & Telemetry:** Server-scoped `<credentialIdentifier>.<secret>` tokens hashed via `MONITORING_TOKEN_HMAC_SECRET` (`POST /api/monitoring/metrics`, explicit `NOT_CONFIGURED` state for unconfigured VPSs, PostgreSQL job leases + 5m/1h/1d rollups). Phase 10 backend implementation is complete; manual Postman verification is partially completed (`monitoring` test server inventory currently empty and remaining Phase 10 monitoring API checks deferred to Phase 15), and real Linux/Windows agents + upstream provider monitoring integration remain pending.
 - **VPS Credential Encryption:** Dedicated `VPS_CREDENTIAL_ENCRYPTION_KEY` (AES-256-GCM bound via `serverId` AAD, distinct from `SESSION_SECRET` and `MFA_ENCRYPTION_KEY`) for one-time customer credential reveal.
+
+## Current Phase Readiness
+- **Phase 11 — Public Frontend Improvements and Checkout Integration:** Completed and built cleanly (`32` Next.js App Router routes verified; `checkout` / `orders/[id]` / `auth` redirect return-path preservation, live Linux/Windows plan & OS separation, billing cycle distinction, authoritative backend checkout/subtotal/tax display, Razorpay dismissal/reconciliation/timeout/retry hardening, and full order status banners). Razorpay Test Mode API connectivity (`rzp_test_*`) verified reachable; interactive browser checkout confirmation remains open in `docs/PENDING_ISSUES.md`.
+- **Next Up — Phase 12:** Customer Dashboard Improvements (awaiting explicit owner/user instruction).

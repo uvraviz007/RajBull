@@ -99,10 +99,15 @@ export function PricingCard({
                   {formatPaiseToInr(price.effectiveMonthlyPaise)}
                 </span>
                 <span className="text-sm font-medium text-[var(--text-muted)]">/mo</span>
+                {price.months > 1 && (
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    (effective)
+                  </span>
+                )}
               </div>
               {price.months > 1 ? (
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Billed{" "}
+                  Cycle payable:{" "}
                   <span className="font-semibold text-[var(--text-primary)]">
                     {formatPaiseToInr(price.netAmountPaise)}
                   </span>{" "}
@@ -112,10 +117,20 @@ export function PricingCard({
                       {formatPaiseToInr(price.amountPaise)}
                     </span>
                   )}
+                  {" "}• Taxes at checkout
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Billed monthly in INR • Taxes calculated at checkout
+                  Total payable:{" "}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {formatPaiseToInr(price.netAmountPaise)}
+                  </span>
+                  /month • Taxes at checkout
+                </p>
+              )}
+              {price.billingCycle !== billingCycle && (
+                <p className="mt-1 text-xs font-medium text-[var(--color-warning)]">
+                  Selected cycle not configured on this tier; showing {price.label} rate.
                 </p>
               )}
             </>
