@@ -108,10 +108,32 @@ export async function registerCustomer(params: {
       },
     });
 
+    try {
+      const delivered = await sendVerificationEmail(
+        user.email,
+        user.fullName,
+        rawVerificationToken,
+      );
+      if (!delivered) {
+        throw new AppError(
+          'Email delivery is currently unavailable. Please try again once the mail server is configured.',
+          503,
+          'EMAIL_DELIVERY_FAILED',
+        );
+      }
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      throw new AppError(
+        'Unable to send verification email right now. Please ensure the mail server is running and try again.',
+        503,
+        'EMAIL_DELIVERY_FAILED',
+      );
+    }
+
     return user;
   });
-
-  await sendVerificationEmail(createdUser.email, createdUser.fullName, rawVerificationToken);
 
   await recordAuditEvent({
     actorUserId: createdUser.id,
@@ -127,7 +149,7 @@ export async function registerCustomer(params: {
 export async function verifyCustomerEmail(
   rawToken: string,
   ipAddress?: string | null,
-): Promise<void> {
+): Promise<{ email: string }> {
   const prisma = getPrismaClient();
   const tokenHash = hashToken(rawToken);
   const now = new Date();
@@ -136,22 +158,50 @@ export async function verifyCustomerEmail(
     where: { tokenHash },
     include: {
       user: {
-        select: { id: true, role: true, status: true, deletedAt: true, emailVerifiedAt: true },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          status: true,
+          deletedAt: true,
+          emailVerifiedAt: true,
+        },
       },
     },
   });
 
   if (
     !record ||
-    record.usedAt !== null ||
-    record.expiresAt <= now ||
     record.user.deletedAt !== null ||
     record.user.status !== UserStatus.ACTIVE
   ) {
     throw new AppError(
-      'Verification token is invalid or has expired.',
+      'Verification link is invalid. Check your email or request a new verification link below.',
       400,
       'INVALID_VERIFICATION_TOKEN',
+    );
+  }
+
+  if (record.usedAt !== null) {
+    if (record.user.emailVerifiedAt !== null) {
+      throw new AppError(
+        'This email address has already been verified. You may now sign in.',
+        400,
+        'EMAIL_ALREADY_VERIFIED',
+      );
+    }
+    throw new AppError(
+      'This verification link has already been used or was replaced by a newer email. Please open the newest link or request a new one below.',
+      400,
+      'VERIFICATION_TOKEN_SUPERSEDED',
+    );
+  }
+
+  if (record.expiresAt <= now) {
+    throw new AppError(
+      'This verification link has expired. Please request a fresh verification email below.',
+      400,
+      'VERIFICATION_TOKEN_EXPIRED',
     );
   }
 
@@ -169,7 +219,7 @@ export async function verifyCustomerEmail(
       throw new AppError(
         'Verification token has already been used.',
         400,
-        'INVALID_VERIFICATION_TOKEN',
+        'EMAIL_ALREADY_VERIFIED',
       );
     }
 
@@ -196,6 +246,8 @@ export async function verifyCustomerEmail(
     resourceId: record.userId,
     ipAddress,
   });
+
+  return { email: record.user.email };
 }
 
 export async function resendCustomerVerification(
@@ -247,9 +299,27 @@ export async function resendCustomerVerification(
         expiresAt,
       },
     });
-  });
 
-  await sendVerificationEmail(user.email, user.fullName, rawToken);
+    try {
+      const delivered = await sendVerificationEmail(user.email, user.fullName, rawToken);
+      if (!delivered) {
+        throw new AppError(
+          'Email delivery is currently unavailable. Please try again later.',
+          503,
+          'EMAIL_DELIVERY_FAILED',
+        );
+      }
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      throw new AppError(
+        'Unable to send verification email right now. Please verify the mail server is running.',
+        503,
+        'EMAIL_DELIVERY_FAILED',
+      );
+    }
+  });
 
   await recordAuditEvent({
     actorUserId: user.id,

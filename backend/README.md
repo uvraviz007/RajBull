@@ -85,8 +85,9 @@ If the owner's authenticator secret and single-use recovery codes are unavailabl
 - `GET /api/admin/dashboard/summary`, `/api/admin/customers/*`, `/api/admin/orders/*`, `/api/admin/servers/*`, `/api/admin/invoices/*`, `/api/admin/providers/*`, `/api/admin/analytics/*`, `/api/admin/activity-logs/*`, `/api/admin/settings` — Phase 7 Owner Admin Portal APIs
 - `GET /api/customer/dashboard/summary`, `/api/customer/servers/*`, `/api/customer/subscriptions/*`, `/api/customer/invoices/*`, `/api/customer/profile`, `/api/customer/security/sessions/*`, `/api/customer/activity` — Phase 8 Customer Dashboard APIs
 - `GET/POST /api/admin/provisioning/*`, `PATCH /api/admin/servers/:serverId`, `PATCH /api/admin/servers/:serverId/status`, `POST /api/customer/servers/:serverId/credentials/reveal` — Phase 9 Manual VPS Provisioning & One-Time Credential Delivery APIs
+- `POST /api/monitoring/metrics`, `POST/GET /api/admin/servers/:serverId/monitoring/*`, `GET /api/admin/monitoring/*`, `POST /api/admin/monitoring/alerts/:alertId/acknowledge`, `GET /api/customer/servers/:serverId/monitoring/*`, `GET /api/customer/monitoring/summary` — Phase 10 VPS Analytics, Monitoring, Bandwidth & Alerting APIs
 
-See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup, [docs/phase7-admin-portal.md](../docs/phase7-admin-portal.md) for the Phase 7 Owner Admin Portal API reference, [docs/phase8-customer-dashboard.md](../docs/phase8-customer-dashboard.md) for the Phase 8 Customer Dashboard API reference, and [docs/phase9-manual-provisioning.md](../docs/phase9-manual-provisioning.md) for Phase 9 manual provisioning, credential encryption, and isolated testing.
+See [docs/phase6-razorpay-payments.md](../docs/phase6-razorpay-payments.md) for Razorpay configuration, capture lifecycle, webhook verification, and test-mode setup, [docs/phase7-admin-portal.md](../docs/phase7-admin-portal.md) for the Phase 7 Owner Admin Portal API reference, [docs/phase8-customer-dashboard.md](../docs/phase8-customer-dashboard.md) for the Phase 8 Customer Dashboard API reference, [docs/phase9-manual-provisioning.md](../docs/phase9-manual-provisioning.md) for Phase 9 manual provisioning, credential encryption, and isolated testing, and [docs/phase-10-vps-monitoring.md](../docs/phase-10-vps-monitoring.md) for Phase 10 monitoring architecture, storage capacity planning, and isolated testing.
 
 ## Isolated Webhook Testing (Port 5002 + `rajbull_vps_test`)
 
@@ -140,4 +141,30 @@ Manual provisioning Postman tests run against an isolated backend instance on **
    ```bash
    cd backend
    npm run provisioning:test:cleanup
+   ```
+
+## Isolated Monitoring & Alerting Testing (Port 5004 + `rajbull_vps_test`)
+
+Phase 10 monitoring, ingestion, bandwidth, and alert tests run against a dedicated backend instance on **`127.0.0.1:5004`** connected exclusively to **`rajbull_vps_test`** (`TEST_DATABASE_URL`):
+
+1. Seed Phase 10 monitoring fixtures in `rajbull_vps_test` (preserves Phase 9 `prov-*` fixtures):
+   ```bash
+   cd backend
+   npm run monitoring:test:seed
+   ```
+2. Start the isolated monitoring test server on port `5004`:
+   ```bash
+   cd backend
+   npm run monitoring:test:server
+   ```
+3. Optional: push a synthetic sample report to `http://127.0.0.1:5004/api/monitoring/metrics`:
+   ```bash
+   cd backend
+   npm run monitoring:test:send -- --token "<monitoring_token>"
+   ```
+4. Import [docs/postman/RAJBULL-VPS-Phase-10.postman_collection.json](../docs/postman/RAJBULL-VPS-Phase-10.postman_collection.json) (`base_url = http://127.0.0.1:5004/api`) and populate the printed fixture IDs/passwords plus owner credentials.
+5. Clean up Phase 10 fixtures when finished:
+   ```bash
+   cd backend
+   npm run monitoring:test:cleanup
    ```

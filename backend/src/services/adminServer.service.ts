@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import {
   ConnectionProtocol,
+  MonitoringHealthState,
   MonitoringStatus,
   Prisma,
   ProductType,
@@ -21,6 +22,7 @@ import {
 } from '../utils/serverStateMachine.js';
 import { encryptVpsCredential } from '../utils/vpsCredentialCrypto.js';
 import { recordAuditEvent } from './audit.service.js';
+import { revokeMonitoringForTerminatedServer } from './monitoring/monitoringConfig.service.js';
 import {
   assertServerNetworkAndRefUniqueness,
   mapPrismaServerUniqueError,
@@ -58,6 +60,15 @@ const ADMIN_SERVER_SELECT = {
   providerCostPaise: true,
   status: true,
   monitoringStatus: true,
+  monitoringConfig: {
+    select: {
+      isEnabled: true,
+      monitoringState: true,
+      source: true,
+      latestObservedAt: true,
+      reportingIntervalSeconds: true,
+    },
+  },
   provisionedAt: true,
   suspendedAt: true,
   terminatedAt: true,
@@ -143,6 +154,15 @@ function mapAdminServerDto(row: AdminServerRow) {
     productType: row.subscription.plan.productType,
     status: row.status,
     monitoringStatus: row.monitoringStatus,
+    monitoringSummary: {
+      isEnabled: row.monitoringConfig?.isEnabled ?? false,
+      monitoringState:
+        row.monitoringConfig?.monitoringState ?? MonitoringHealthState.NOT_CONFIGURED,
+      source: row.monitoringConfig?.source ?? null,
+      latestObservedAt: row.monitoringConfig?.latestObservedAt?.toISOString() ?? null,
+      reportingIntervalSeconds:
+        row.monitoringConfig?.reportingIntervalSeconds ?? null,
+    },
     specs: {
       cpuCores: row.cpuCores,
       ramMB: row.ramMB,
@@ -762,6 +782,15 @@ export async function updateAdminServerStatus(params: {
             ? { cancelledAt: now }
             : {}),
         },
+      });
+    }
+
+    if (params.targetStatus === ServerStatus.TERMINATED) {
+      await revokeMonitoringForTerminatedServer({
+        tx,
+        serverId: server.id,
+        actorUserId: params.actorUserId,
+        now,
       });
     }
 

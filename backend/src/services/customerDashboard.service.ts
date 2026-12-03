@@ -1,4 +1,6 @@
 import {
+  MonitoringAlertStatus,
+  MonitoringHealthState,
   OrderStatus,
   ServerStatus,
   SubscriptionStatus,
@@ -225,6 +227,21 @@ export async function getCustomerDashboardSummary(userId: string) {
     totalOrders += row._count._all;
   }
 
+  const [monitoredServers, openAlertsCount] = await Promise.all([
+    prisma.server.findMany({
+      where: { userId },
+      select: {
+        monitoringConfig: { select: { monitoringState: true, isEnabled: true } },
+      },
+    }),
+    prisma.serverMonitoringAlert.count({
+      where: {
+        server: { userId },
+        status: { in: [MonitoringAlertStatus.OPEN, MonitoringAlertStatus.ACKNOWLEDGED] },
+      },
+    }),
+  ]);
+
   return {
     currency: 'INR',
     account: {
@@ -310,5 +327,18 @@ export async function getCustomerDashboardSummary(userId: string) {
       createdAt: inv.createdAt.toISOString(),
     })),
     recentActivity: recentActivity.map(mapCustomerActivityDto),
+    monitoring: {
+      configuredServers: monitoredServers.filter((s) => Boolean(s.monitoringConfig?.isEnabled))
+        .length,
+      healthyServers: monitoredServers.filter(
+        (s) => s.monitoringConfig?.monitoringState === MonitoringHealthState.HEALTHY,
+      ).length,
+      staleOrUnreachableServers: monitoredServers.filter(
+        (s) =>
+          s.monitoringConfig?.monitoringState === MonitoringHealthState.STALE ||
+          s.monitoringConfig?.monitoringState === MonitoringHealthState.UNREACHABLE,
+      ).length,
+      unresolvedAlerts: openAlertsCount,
+    },
   };
 }

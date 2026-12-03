@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import {
+  MonitoringHealthState,
   Prisma,
   ProductType,
   ServerStatus,
@@ -38,6 +39,15 @@ export const CUSTOMER_SERVER_SELECT = {
   bandwidthLimitGB: true,
   networkSpeedMbps: true,
   status: true,
+  monitoringStatus: true,
+  monitoringConfig: {
+    select: {
+      isEnabled: true,
+      monitoringState: true,
+      latestObservedAt: true,
+      reportingIntervalSeconds: true,
+    },
+  },
   provisionedAt: true,
   suspendedAt: true,
   terminatedAt: true,
@@ -127,6 +137,15 @@ export function mapCustomerServerDto(row: CustomerServerRow) {
     productType: row.subscription.plan.productType,
     region: row.region,
     status: row.status,
+    monitoringStatus: row.monitoringStatus,
+    monitoringSummary: {
+      isEnabled: row.monitoringConfig?.isEnabled ?? false,
+      monitoringState:
+        row.monitoringConfig?.monitoringState ?? MonitoringHealthState.NOT_CONFIGURED,
+      latestObservedAt: row.monitoringConfig?.latestObservedAt?.toISOString() ?? null,
+      reportingIntervalSeconds:
+        row.monitoringConfig?.reportingIntervalSeconds ?? null,
+    },
     provisioningStatus: row.subscription.orderItem.order.status,
     plan: {
       id: row.subscription.plan.id,

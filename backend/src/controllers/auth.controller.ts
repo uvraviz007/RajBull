@@ -74,12 +74,12 @@ export async function register(req: Request, res: Response): Promise<void> {
 
 export async function verifyEmail(req: Request, res: Response): Promise<void> {
   const parsed = verifyEmailSchema.parse(req.body);
-  await verifyCustomerEmail(parsed.token, req.ip);
+  const result = await verifyCustomerEmail(parsed.token, req.ip);
 
   res.status(200).json({
     success: true,
     message: 'Email address verified successfully. You may now log in.',
-    data: {},
+    data: { email: result.email },
   });
 }
 

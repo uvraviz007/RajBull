@@ -10,9 +10,13 @@ interface RateLimitEntry {
 export interface RateLimiterOptions {
   name: string;
   windowMs: number;
-  max: number;
+  max: number | (() => number);
   keyGenerator: (req: Request) => string;
   message?: string;
+}
+
+function resolveMaxLimit(max: number | (() => number)): number {
+  return typeof max === 'function' ? max() : max;
 }
 
 const stores = new Map<string, Map<string, RateLimitEntry>>();
@@ -41,6 +45,7 @@ export function createRateLimiter(options: RateLimiterOptions) {
     const now = Date.now();
     const key = options.keyGenerator(req);
     const existing = store.get(key);
+    const maxRequests = resolveMaxLimit(options.max);
 
     if (!existing || existing.resetAt <= now) {
       store.set(key, { count: 1, resetAt: now + options.windowMs });
@@ -48,7 +53,7 @@ export function createRateLimiter(options: RateLimiterOptions) {
       return;
     }
 
-    if (existing.count >= options.max) {
+    if (existing.count >= maxRequests) {
       const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
       res.setHeader('Retry-After', String(retryAfterSec));
       next(
@@ -77,8 +82,9 @@ export function createFailureRateLimiter(options: RateLimiterOptions) {
     const now = Date.now();
     const key = options.keyGenerator(req);
     const entry = store.get(key);
+    const maxRequests = resolveMaxLimit(options.max);
 
-    if (entry && entry.resetAt > now && entry.count >= options.max) {
+    if (entry && entry.resetAt > now && entry.count >= maxRequests) {
       const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
       res.setHeader('Retry-After', String(retryAfterSec));
       next(
@@ -268,6 +274,44 @@ export const adminProvisioningRateLimiter = createRateLimiter({
   keyGenerator: (req) =>
     req.auth?.userId ? `owner:${req.auth.userId}` : req.ip || 'unknown',
   message: 'Too many provisioning requests. Please slow down.',
+});
+
+function extractMonitoringCredentialKey(req: Request): string {
+  const authHeader = req.header('authorization');
+  const altHeader = req.header('x-monitoring-token');
+  let raw: string | undefined;
+
+  if (authHeader && /^Bearer\s+/i.test(authHeader)) {
+    raw = authHeader.replace(/^Bearer\s+/i, '').trim();
+  } else if (altHeader) {
+    raw = altHeader.trim();
+  }
+
+  if (raw) {
+    const dotIndex = raw.indexOf('.');
+    const idPrefix = (dotIndex > 0 ? raw.slice(0, dotIndex) : raw).slice(0, 64);
+    if (/^[A-Za-z0-9_-]{8,64}$/.test(idPrefix)) {
+      return `cred:${idPrefix}`;
+    }
+  }
+
+  return `ip:${req.ip || 'unknown'}`;
+}
+
+export const monitoringIngestIpLimiter = createRateLimiter({
+  name: 'monitoring_ingest_ip',
+  windowMs: ONE_MINUTE,
+  max: () => env.MONITORING_INGEST_IP_RATE_LIMIT_PER_MINUTE,
+  keyGenerator: (req) => `ip:${req.ip || 'unknown'}`,
+  message: 'Too many monitoring ingestion requests from this IP address.',
+});
+
+export const monitoringIngestCredentialLimiter = createRateLimiter({
+  name: 'monitoring_ingest_credential',
+  windowMs: ONE_MINUTE,
+  max: () => env.MONITORING_INGEST_CREDENTIAL_RATE_LIMIT_PER_MINUTE,
+  keyGenerator: extractMonitoringCredentialKey,
+  message: 'Monitoring credential ingestion rate limit exceeded. Respect reporting interval.',
 });
 
 /**

@@ -1,4 +1,12 @@
 import { Router } from 'express';
+import {
+  getCustomerMonitoringSummaryController,
+  getCustomerServerAlertsController,
+  getCustomerServerBandwidthController,
+  getCustomerServerLatestMetricsController,
+  getCustomerServerMetricsHistoryController,
+  getCustomerServerMonitoringStatusController,
+} from '../controllers/customerMonitoring.controller.js';
 import { getCustomerActivityController } from '../controllers/customerActivity.controller.js';
 import { getCustomerDashboardSummaryController } from '../controllers/customerDashboard.controller.js';
 import {
@@ -149,5 +157,37 @@ customerRoutes.delete(
 
 // 7. Customer Activity History
 customerRoutes.get('/activity', ...customerReadGuard, getCustomerActivityController);
+
+// 8. Customer VPS Monitoring & Analytics (Phase 10)
+customerRoutes.get(
+  '/servers/:serverId/monitoring',
+  ...customerReadGuard,
+  getCustomerServerMonitoringStatusController,
+);
+customerRoutes.get(
+  '/servers/:serverId/monitoring/latest',
+  ...customerReadGuard,
+  getCustomerServerLatestMetricsController,
+);
+customerRoutes.get(
+  '/servers/:serverId/monitoring/metrics',
+  ...customerReadGuard,
+  getCustomerServerMetricsHistoryController,
+);
+customerRoutes.get(
+  '/servers/:serverId/monitoring/bandwidth',
+  ...customerReadGuard,
+  getCustomerServerBandwidthController,
+);
+customerRoutes.get(
+  '/servers/:serverId/monitoring/alerts',
+  ...customerReadGuard,
+  getCustomerServerAlertsController,
+);
+customerRoutes.get(
+  '/monitoring/summary',
+  ...customerReadGuard,
+  getCustomerMonitoringSummaryController,
+);
 
 export default customerRoutes;

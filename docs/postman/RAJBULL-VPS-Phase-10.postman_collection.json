@@ -1,0 +1,426 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 10: VPS Analytics, Infrastructure Monitoring & Alerts",
+    "_postman_id": "d10a8c22-4f90-4a10-9c22-rajbullphase10",
+    "description": "End-to-end API testing collection for Phase 10 VPS Analytics, Infrastructure Monitoring & Alert Management Backend against the isolated monitoring test server (http://127.0.0.1:5004/api on rajbull_vps_test).\n\nPrerequisites:\n1. Apply Prisma migrations to both DBs (`npx prisma migrate deploy` and `MIGRATION_DATABASE_URL=\"$TEST_DATABASE_URL\" npx prisma migrate deploy`).\n2. Run `npm run monitoring:test:seed` in `rajbull-vps/backend/` and copy `activeServerId`, `suspendedServerId`, `terminatedServerId`, `otherCustomerServerId`, `providerId`, `customerPassword`, `otherCustomerPassword` into Collection Variables (Current Value).\n3. Run `npm run monitoring:test:server` (listens on http://127.0.0.1:5004 targeting rajbull_vps_test).\n4. Enter `owner_email`, `owner_password`, and live `owner_totp_code` in Collection Variables (never commit real secrets).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:5004/api", "type": "string" },
+    { "key": "admin_csrf_token", "value": "", "type": "string" },
+    { "key": "customer_csrf_token", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "customer_email", "value": "mon-customer@rajbull.test", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "other_customer_email", "value": "mon-other@rajbull.test", "type": "string" },
+    { "key": "other_customer_password", "value": "", "type": "string" },
+    { "key": "active_server_id", "value": "", "type": "string" },
+    { "key": "suspended_server_id", "value": "", "type": "string" },
+    { "key": "terminated_server_id", "value": "", "type": "string" },
+    { "key": "other_customer_server_id", "value": "", "type": "string" },
+    { "key": "provider_id", "value": "", "type": "string" },
+    { "key": "monitoring_token", "value": "", "type": "string" },
+    { "key": "previous_monitoring_token", "value": "", "type": "string" },
+    { "key": "alert_id", "value": "", "type": "string" },
+    { "key": "dynamic_observed_at", "value": "", "type": "string" },
+    { "key": "dynamic_future_at", "value": "", "type": "string" },
+    { "key": "idempotent_report_id", "value": "pm-report-idem-001", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Readiness Checks",
+      "item": [
+        {
+          "name": "Backend Health",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Health OK', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "Backend Readiness",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Readiness DB connected', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().database).to.eql('connected'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        }
+      ]
+    },
+    {
+      "name": "2. Owner Authentication",
+      "item": [
+        {
+          "name": "Fetch Admin CSRF Token",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Admin CSRF OK', () => pm.response.to.have.status(200)); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Login Step 1 OK', () => pm.response.to.have.status(200)); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}" },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('MFA Verify OK', () => pm.response.to.have.status(200)); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}" },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Customer Authentication",
+      "item": [
+        {
+          "name": "Fetch Customer CSRF Token",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Customer CSRF OK', () => pm.response.to.have.status(200)); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('customer_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/csrf" }
+        },
+        {
+          "name": "Customer Login (mon-customer)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Customer Login OK', () => pm.response.to.have.status(200)); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('customer_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Owner Monitoring Configuration",
+      "item": [
+        {
+          "name": "Enable Monitoring On Active Server",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Monitoring Enabled', () => { pm.response.to.have.status(200); const b = pm.response.json(); pm.expect(b.data.monitoringToken).to.be.a('string'); pm.collectionVariables.set('monitoring_token', b.data.monitoringToken); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reportingIntervalSeconds\": 60,\n  \"staleThresholdSeconds\": 300,\n  \"unreachableThresholdSeconds\": 900\n}" },
+            "url": "{{base_url}}/admin/servers/{{active_server_id}}/monitoring/enable"
+          }
+        },
+        {
+          "name": "Get Monitoring Config (No Secret Leak)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Config OK and secret omitted', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.not.include('secretHash'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/servers/{{active_server_id}}/monitoring/config" }
+        },
+        {
+          "name": "Rotate Monitoring Token",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Token Rotated', () => { pm.response.to.have.status(200); const prev = pm.collectionVariables.get('monitoring_token'); if (prev) pm.collectionVariables.set('previous_monitoring_token', prev); const b = pm.response.json(); pm.collectionVariables.set('monitoring_token', b.data.monitoringToken); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"postman_rotation_check\"\n}" },
+            "url": "{{base_url}}/admin/servers/{{active_server_id}}/monitoring/rotate-token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Agent Ingestion",
+      "item": [
+        {
+          "name": "Ingest Initial Telemetry Report",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date(Date.now() - 60000).toISOString());"], "type": "text/javascript" } },
+            { "listen": "test", "script": { "exec": ["pm.test('Telemetry Accepted 202', () => { pm.response.to.have.status(202); pm.expect(pm.response.json().data.monitoringState).to.eql('HEALTHY'); });"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"{{idempotent_report_id}}\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 28.5,\n  \"memoryUsedBytes\": 1610612736,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21474836480,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 50000000,\n  \"networkTxBytes\": 25000000,\n  \"uptimeSeconds\": 1800,\n  \"loadAverage1m\": 0.45\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "Ingest Idempotent Replay (200 Deduplicated)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Idempotent Replay 200', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.deduplicated).to.eql(true); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"{{idempotent_report_id}}\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 28.5,\n  \"memoryUsedBytes\": 1610612736,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21474836480,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 50000000,\n  \"networkTxBytes\": 25000000,\n  \"uptimeSeconds\": 1800,\n  \"loadAverage1m\": 0.45\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "Ingest Conflicting Payload Same ReportId (409)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Idempotency Conflict 409', () => pm.response.to.have.status(409));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"{{idempotent_report_id}}\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 92.1,\n  \"memoryUsedBytes\": 1610612736,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21474836480,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 50000000,\n  \"networkTxBytes\": 25000000\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "Ingest Incremental Counter Sample",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date().toISOString());"], "type": "text/javascript" } },
+            { "listen": "test", "script": { "exec": ["pm.test('Incremental Sample 202', () => { pm.response.to.have.status(202); pm.expect(pm.response.json().data.deltas.networkRxDeltaBytes).to.eql('15000000'); });"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-report-inc-002\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 32.0,\n  \"memoryUsedBytes\": 1717986918,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21500000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 65000000,\n  \"networkTxBytes\": 32000000,\n  \"uptimeSeconds\": 1860\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Unconfigured Server Handling",
+      "item": [
+        {
+          "name": "Unconfigured Server Returns NOT_CONFIGURED",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Unconfigured state truthful', () => { pm.response.to.have.status(200); const d = pm.response.json().data; pm.expect(d.fleetCounts).to.be.an('object'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/overview" }
+        },
+        {
+          "name": "Other Unconfigured Server Latest Metrics Null (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Other Server NOT_CONFIGURED with null metrics', () => { pm.response.to.have.status(200); const d = pm.response.json().data; pm.expect(d.monitoring.monitoringState).to.eql('NOT_CONFIGURED'); pm.expect(d.latestMetrics).to.eql(null); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/servers/{{other_customer_server_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "7. Customer Monitoring & Metrics",
+      "item": [
+        {
+          "name": "Customer Get Server Monitoring Status",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Customer Monitoring Status OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.monitoring.monitoringState).to.eql('HEALTHY'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{active_server_id}}/monitoring" }
+        },
+        {
+          "name": "Customer Get Latest Telemetry (No Provider/Secrets)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Latest Telemetry Clean', () => { pm.response.to.have.status(200); const txt = pm.response.text(); pm.expect(txt).to.not.include('credentialIdentifier'); pm.expect(txt).to.not.include('Monitoring Fixture Cloud IN'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{active_server_id}}/monitoring/latest" }
+        },
+        {
+          "name": "Customer Get Metric History",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('History OK', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{active_server_id}}/monitoring/metrics?range=24h&resolution=raw" }
+        },
+        {
+          "name": "Customer Get Bandwidth Usage",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Bandwidth Usage OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.bandwidth.currentPeriod.totalBytes).to.eql('22000000'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{active_server_id}}/monitoring/bandwidth" }
+        },
+        {
+          "name": "Customer Monitoring Summary",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Customer Summary OK', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/monitoring/summary" }
+        }
+      ]
+    },
+    {
+      "name": "8. Customer Ownership & Access Control",
+      "item": [
+        {
+          "name": "Cross-Customer Server Access Rejected (404)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Cross-Customer Blocked 404', () => pm.response.to.have.status(404));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{other_customer_server_id}}/monitoring" }
+        },
+        {
+          "name": "Unauthenticated Customer Monitoring Rejected (401)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Unauthenticated 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/monitoring/summary" }
+        }
+      ]
+    },
+    {
+      "name": "9. Alert Triggering, Escalation & Recovery",
+      "item": [
+        {
+          "name": "High CPU Sample 1 (No Alert Yet)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date(Date.now() + 2000).toISOString());"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-alert-cpu-1\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 91.0,\n  \"memoryUsedBytes\": 1717986918,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21500000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 66000000,\n  \"networkTxBytes\": 33000000\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "High CPU Sample 2",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date(Date.now() + 4000).toISOString());"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-alert-cpu-2\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 92.5,\n  \"memoryUsedBytes\": 1717986918,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21500000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 67000000,\n  \"networkTxBytes\": 34000000\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "High CPU Sample 3 (Fires WARNING Alert)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date(Date.now() + 6000).toISOString());"], "type": "text/javascript" } },
+            { "listen": "test", "script": { "exec": ["pm.test('Alert Created', () => { pm.response.to.have.status(202); const chg = pm.response.json().data.alertChanges; pm.expect(chg.length).to.be.above(0); if (chg[0]?.id) pm.collectionVariables.set('alert_id', chg[0].id); });"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-alert-cpu-3\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 93.0,\n  \"memoryUsedBytes\": 1717986918,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21500000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 68000000,\n  \"networkTxBytes\": 35000000\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "Owner Acknowledge Alert",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Alert Acknowledged', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.alert.status).to.eql('ACKNOWLEDGED'); });"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"note\": \"Postman acknowledgement test\"\n}" },
+            "url": "{{base_url}}/admin/monitoring/alerts/{{alert_id}}/acknowledge"
+          }
+        },
+        {
+          "name": "Recovery Sample (< Hysteresis Resolves Alert)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date(Date.now() + 8000).toISOString());"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-alert-cpu-recover\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"pm-boot-01\",\n  \"cpuUsagePercent\": 35.0,\n  \"memoryUsedBytes\": 1717986918,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 21500000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 69000000,\n  \"networkTxBytes\": 36000000\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Admin Infrastructure Monitoring Overview",
+      "item": [
+        { "name": "Admin Monitoring Overview", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/overview" } },
+        { "name": "Admin Fleet Server List", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/servers?page=1&limit=25" } },
+        { "name": "Admin Server Monitoring Detail", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/servers/{{active_server_id}}" } },
+        { "name": "Admin Server Metric History", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/servers/{{active_server_id}}/metrics?range=24h&resolution=raw" } },
+        { "name": "Admin Server Bandwidth", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/servers/{{active_server_id}}/bandwidth" } },
+        { "name": "Admin Alerts List", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/alerts" } },
+        { "name": "Admin Provider Monitoring Summary", "request": { "method": "GET", "url": "{{base_url}}/admin/monitoring/providers" } }
+      ]
+    },
+    {
+      "name": "11. Credential Rotation & Revocation",
+      "item": [
+        {
+          "name": "Previous Revoked Token Rejected (401)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Revoked Token Rejected 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{previous_monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-revoked-check\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"cpuUsagePercent\": 10,\n  \"memoryUsedBytes\": 1000000000,\n  \"memoryTotalBytes\": 4000000000,\n  \"diskUsedBytes\": 10000000000,\n  \"diskTotalBytes\": 80000000000,\n  \"networkRxBytes\": 1000,\n  \"networkTxBytes\": 500\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Suspended & Terminated Server Rules",
+      "item": [
+        {
+          "name": "Enable Monitoring On Suspended Server Blocked (409)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Suspended Server Enable Blocked 409', () => pm.response.to.have.status(409));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/admin/servers/{{suspended_server_id}}/monitoring/enable"
+          }
+        },
+        {
+          "name": "Enable Monitoring On Terminated Server Blocked (409)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Terminated Server Enable Blocked 409', () => pm.response.to.have.status(409));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/admin/servers/{{terminated_server_id}}/monitoring/enable"
+          }
+        },
+        {
+          "name": "Disable Monitoring On Active Server",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Disable OK', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"end_of_postman_run\"\n}" },
+            "url": "{{base_url}}/admin/servers/{{active_server_id}}/monitoring/disable"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Security & Negative Tests",
+      "item": [
+        {
+          "name": "Missing Token Rejected (401)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Missing Token 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        },
+        {
+          "name": "Future Timestamp Drift Rejected (400)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [
+            { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_future_at', new Date(Date.now() + 900000).toISOString());"], "type": "text/javascript" } },
+            { "listen": "test", "script": { "exec": ["pm.test('Future Timestamp Rejected (400/401 if disabled)', () => pm.expect([400, 401]).to.include(pm.response.code));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"pm-neg-future\",\n  \"observedAt\": \"{{dynamic_future_at}}\",\n  \"cpuUsagePercent\": 10,\n  \"memoryUsedBytes\": 1000000000,\n  \"memoryTotalBytes\": 4000000000,\n  \"diskUsedBytes\": 10000000000,\n  \"diskTotalBytes\": 80000000000,\n  \"networkRxBytes\": 1000,\n  \"networkTxBytes\": 500\n}" },
+            "url": "{{base_url}}/monitoring/metrics"
+          }
+        }
+      ]
+    }
+  ]
+}

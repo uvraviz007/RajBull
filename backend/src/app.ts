@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { attachRequestId } from './middleware/requestId.middleware.js';
 import apiRouter from './routes/index.js';
+import monitoringRoutes from './routes/monitoring.routes.js';
 import webhookRoutes from './routes/webhook.routes.js';
 
 /**
@@ -44,15 +45,16 @@ export function createApp(): express.Application {
   app.use(cookieParser());
   // Webhook routes MUST precede global express.json() so raw request body bytes remain intact for HMAC verification.
   app.use('/api/webhooks', webhookRoutes);
-  app.use(express.json({ limit: '16kb' }));
-  app.use(express.urlencoded({ extended: true, limit: '16kb' }));
-
-  // Prevent intermediate/browser caching of authentication, customer dashboard, and administrative endpoints.
-  app.use(['/api/auth', '/api/customer', '/api/admin'], (_req, res, next) => {
+  // Prevent intermediate/browser caching of authentication, customer, admin, and monitoring endpoints.
+  app.use(['/api/auth', '/api/customer', '/api/admin', '/api/monitoring'], (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
     next();
   });
+  // Agent monitoring ingestion mounts before global JSON parser so MONITORING_MAX_PAYLOAD_BYTES applies strictly.
+  app.use('/api/monitoring', monitoringRoutes);
+  app.use(express.json({ limit: '16kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 
   app.use('/api', apiRouter);
 

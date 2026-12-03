@@ -1,4 +1,6 @@
 import {
+  MonitoringAlertStatus,
+  MonitoringHealthState,
   OrderStatus,
   PaymentStatus,
   ProductType,
@@ -244,6 +246,31 @@ export async function getAdminDashboardSummary(params: {
     totalServers += row._count._all;
   }
 
+  const [monitoringStateGroups, unresolvedAlertsCount] = await Promise.all([
+    prisma.monitoringConfiguration.groupBy({
+      by: ['monitoringState'],
+      _count: { _all: true },
+    }),
+    prisma.serverMonitoringAlert.count({
+      where: {
+        status: { in: [MonitoringAlertStatus.OPEN, MonitoringAlertStatus.ACKNOWLEDGED] },
+      },
+    }),
+  ]);
+
+  const monitoringStateMap: Record<MonitoringHealthState, number> = {
+    NOT_CONFIGURED: 0,
+    WAITING_FOR_FIRST_REPORT: 0,
+    HEALTHY: 0,
+    STALE: 0,
+    UNREACHABLE: 0,
+    DISABLED: 0,
+    ERROR: 0,
+  };
+  for (const grp of monitoringStateGroups) {
+    monitoringStateMap[grp.monitoringState] = grp._count._all;
+  }
+
   return {
     currency: 'INR',
     period: {
@@ -312,5 +339,12 @@ export async function getAdminDashboardSummary(params: {
       createdAt: log.createdAt.toISOString(),
       actor: log.actor,
     })),
+    monitoring: {
+      healthyServers: monitoringStateMap.HEALTHY,
+      staleServers: monitoringStateMap.STALE,
+      unreachableServers: monitoringStateMap.UNREACHABLE,
+      waitingForFirstReport: monitoringStateMap.WAITING_FOR_FIRST_REPORT,
+      unresolvedAlerts: unresolvedAlertsCount,
+    },
   };
 }

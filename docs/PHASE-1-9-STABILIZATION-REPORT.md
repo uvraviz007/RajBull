@@ -69,3 +69,21 @@ Generated: 2026-12-02
 1. Start Google Chrome with remote debugging if automated Chrome DevTools UI walkthroughs are desired, or manually verify desktop/mobile flows on `http://localhost:3000` (customer login -> plan configure -> Razorpay Checkout -> `/dashboard/servers/[id]` one-time reveal, and `/admin/login` -> MFA -> manual provisioning -> lifecycle status).
 2. Configure valid Razorpay Test Mode keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) in `backend/.env` when testing genuine Test Mode card/UPI checkouts against Razorpay APIs.
 3. Obtain owner/legal approval for `/terms`, `/privacy`, `/refund`, GST tax policy (`DEFAULT_TAX_RATE_BPS`), and business public contact fields in `/admin` Settings prior to production launch.
+
+---
+
+## G. Customer Registration & Email Verification Fixes (Follow-Up Stabilization)
+
+### Root Causes Addressed
+1. **Registration Re-Attempt Flow:** `RegisterForm.tsx` replaced the form with a static confirmation state instead of redirecting cleanly to `/verify-email?email=...&sent=1` and resetting cleanly when returning to `/register`, while `/verify-email` lacked `"Use a different email"` / `"Back to registration"` escape actions.
+2. **Email Verification Link & Delivery Handling:**
+   - `VerifyEmailView.tsx` initialized `token` and `resendEmail` once via `useState` without reacting to dynamic `useSearchParams()` updates, did not automatically execute verification when opening an emailed `?token=` link, did not call `refreshUser()`, and had no cooldown timer or `Retry-After` `429` handling.
+   - `sendVerificationEmail` omitted `&email=` from the verification URL, `auth.service.ts` ignored `false` SMTP delivery results, and `verifyCustomerEmail` collapsed expired, superseded, and already-verified tokens into a single message.
+
+### Updated Files & Verification
+- **Backend:** `backend/src/services/email.service.ts`, `backend/src/services/auth.service.ts`, `backend/src/controllers/auth.controller.ts`, `backend/tests/auth.integration.test.ts`.
+- **Frontend:** `frontend/src/lib/apiClient.ts`, `frontend/src/components/auth/RegisterForm.tsx`, `frontend/src/components/auth/VerifyEmailView.tsx`, `frontend/src/components/auth/LoginForm.tsx`.
+- **Checks Executed After Edits:**
+  - Frontend (`npx tsc --noEmit && npm run lint && npm run build`): **Passed** (`0` errors, all 32 App Router routes built).
+  - Backend (`npm run typecheck && npm run lint && npm run build && npx vitest run tests/auth.integration.test.ts`): **Passed** (`9/9` integration tests passing in `auth.integration.test.ts` on `rajbull_vps_test`), followed by `npm run provisioning:test:seed`.
+  - Mailpit connectivity verified (`127.0.0.1:1025` SMTP OPEN, `127.0.0.1:8025` Web OPEN); live Next.js routes (`/register`, `/verify-email`, `/login`) returned HTTP `200`. Chrome DevTools automated clickthrough could not execute (`DevToolsActivePort` missing).

@@ -30,6 +30,20 @@ import {
   getAdminOrdersSummaryController,
 } from '../controllers/adminOrder.controller.js';
 import {
+  getAdminFleetMonitoringController,
+  getAdminMonitoringAlertsController,
+  getAdminMonitoringOverviewController,
+  getAdminProviderMonitoringSummaryController,
+  getAdminServerBandwidthController,
+  getAdminServerMetricsHistoryController,
+  getAdminServerMonitoringConfigController,
+  getAdminServerMonitoringDetailController,
+  postAdminAcknowledgeAlertController,
+  postAdminDisableMonitoringController,
+  postAdminEnableServerMonitoring,
+  postAdminRotateMonitoringTokenController,
+} from '../controllers/adminMonitoring.controller.js';
+import {
   createAdminProviderController,
   getAdminProviderDetail,
   getAdminProviders,
@@ -210,5 +224,67 @@ adminPortalRoutes.get('/activity-logs/:logId', ...adminReadGuard, getAdminActivi
 // 10. Admin Settings
 adminPortalRoutes.get('/settings', ...adminReadGuard, getAdminSettingsController);
 adminPortalRoutes.patch('/settings', ...adminMutationGuard, patchAdminSettingsController);
+
+// 11. Infrastructure Monitoring & Alerting (Phase 10)
+adminPortalRoutes.post(
+  '/servers/:serverId/monitoring/enable',
+  ...adminMutationGuard,
+  postAdminEnableServerMonitoring,
+);
+adminPortalRoutes.get(
+  '/servers/:serverId/monitoring/config',
+  ...adminReadGuard,
+  getAdminServerMonitoringConfigController,
+);
+adminPortalRoutes.post(
+  '/servers/:serverId/monitoring/rotate-token',
+  ...adminMutationGuard,
+  postAdminRotateMonitoringTokenController,
+);
+adminPortalRoutes.post(
+  '/servers/:serverId/monitoring/disable',
+  ...adminMutationGuard,
+  postAdminDisableMonitoringController,
+);
+adminPortalRoutes.get(
+  '/monitoring/overview',
+  ...adminReadGuard,
+  getAdminMonitoringOverviewController,
+);
+adminPortalRoutes.get(
+  '/monitoring/servers',
+  ...adminReadGuard,
+  getAdminFleetMonitoringController,
+);
+adminPortalRoutes.get(
+  '/monitoring/servers/:serverId',
+  ...adminReadGuard,
+  getAdminServerMonitoringDetailController,
+);
+adminPortalRoutes.get(
+  '/monitoring/servers/:serverId/metrics',
+  ...adminReadGuard,
+  getAdminServerMetricsHistoryController,
+);
+adminPortalRoutes.get(
+  '/monitoring/servers/:serverId/bandwidth',
+  ...adminReadGuard,
+  getAdminServerBandwidthController,
+);
+adminPortalRoutes.get(
+  '/monitoring/alerts',
+  ...adminReadGuard,
+  getAdminMonitoringAlertsController,
+);
+adminPortalRoutes.post(
+  '/monitoring/alerts/:alertId/acknowledge',
+  ...adminMutationGuard,
+  postAdminAcknowledgeAlertController,
+);
+adminPortalRoutes.get(
+  '/monitoring/providers',
+  ...adminReadGuard,
+  getAdminProviderMonitoringSummaryController,
+);
 
 export default adminPortalRoutes;

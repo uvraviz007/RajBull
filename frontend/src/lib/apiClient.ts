@@ -2,13 +2,21 @@ export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
   public readonly details?: unknown;
+  public readonly retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, code = "API_ERROR", details?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    code = "API_ERROR",
+    details?: unknown,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -119,11 +127,18 @@ async function performRequest<T>(
       return performRequest<T>(path, { ...options, skipCsrfRetry: true });
     }
 
+    const retryAfterHeader = response.headers.get("Retry-After");
+    const retryAfterSeconds =
+      retryAfterHeader && /^\d+$/.test(retryAfterHeader.trim())
+        ? Number(retryAfterHeader.trim())
+        : undefined;
+
     throw new ApiClientError(
       payload.message ?? "Request failed",
       response.status,
       payload.code ?? "REQUEST_FAILED",
       payload.details,
+      retryAfterSeconds,
     );
   }
 

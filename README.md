@@ -28,6 +28,7 @@ rajbull-vps/
 - **Phase 8 — Customer Dashboard:** Customer dashboard APIs + `/dashboard/*` portal UI covering overview KPIs, provisioned VPS servers, subscriptions, invoice viewing & PDF download, upgrade eligibility & non-prorated cycle quotes, editable profile, session management, and security activity logs ([phase8-customer-dashboard.md](docs/phase8-customer-dashboard.md)).
 - **Phase 9 — Manual VPS Provisioning:** Provisioning queue & order eligibility inspection, row-locked idempotent single/multi-unit manual VPS provisioning, failure & retry workflow, owner server metadata/credential rotation & lifecycle status management (`/admin`), dedicated AES-256-GCM credential encryption (`VPS_CREDENTIAL_ENCRYPTION_KEY`), atomic one-time customer credential reveal (`/dashboard/servers/[id]`), post-commit secret-free email notifications, and isolated provisioning test server on port `5003` ([phase9-manual-provisioning.md](docs/phase9-manual-provisioning.md)).
 - **Phases 1–9 Intermediate Stabilization:** Cross-layer frontend–backend stabilization report documented in [PHASE-1-9-STABILIZATION-REPORT.md](docs/PHASE-1-9-STABILIZATION-REPORT.md).
+- **Phase 10 — VPS Analytics, Infrastructure Monitoring & Alert Management (Backend):** Agent telemetry ingestion (`POST /api/monitoring/metrics`), HMAC-SHA-256 scoped monitoring credentials & rotation, monitoring state machine (`NOT_CONFIGURED` / `WAITING_FOR_FIRST_REPORT` / `HEALTHY` / `STALE` / `UNREACHABLE` / `DISABLED`), consecutive-breach & hysteresis alerts, SI decimal GB bandwidth tracking, cascading 5m/1h/1d rollups, PostgreSQL job leases & retention cleanup, customer & owner monitoring APIs, provider adapter interface, isolated test server on port `5004`, and [phase-10-vps-monitoring.md](docs/phase-10-vps-monitoring.md).
 
 ## Getting Started
 
@@ -136,4 +137,27 @@ To test Phase 9 manual provisioning end-to-end without affecting `rajbull_vps`:
    ```bash
    cd backend
    npm run provisioning:test:cleanup
+   ```
+
+### 8. Isolated Phase 10 Monitoring & Postman Testing (`rajbull_vps_test`, Port `5004`)
+
+1. Apply migrations to both development and test databases, then seed Phase 10 monitoring fixtures:
+   ```bash
+   cd backend
+   npm run monitoring:test:seed
+   ```
+2. Start the isolated monitoring test server (`http://127.0.0.1:5004`, strictly verified against `rajbull_vps_test`):
+   ```bash
+   cd backend
+   npm run monitoring:test:server
+   ```
+3. Import [RAJBULL-VPS-Phase-10.postman_collection.json](docs/postman/RAJBULL-VPS-Phase-10.postman_collection.json) (`base_url = http://127.0.0.1:5004/api`), paste the seeded UUIDs and customer fixture passwords plus owner credentials, and optionally send synthetic samples with:
+   ```bash
+   cd backend
+   npm run monitoring:test:send -- --token "<monitoring_token>"
+   ```
+4. Clean up Phase 10 fixtures when finished:
+   ```bash
+   cd backend
+   npm run monitoring:test:cleanup
    ```

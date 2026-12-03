@@ -1,10 +1,10 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -21,16 +21,27 @@ import { isValidEmail, sanitizeInternalRedirect } from "@/utils/validation";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setUser } = useAuth();
+  const { user, isLoading: authLoading, setUser } = useAuth();
   const { addToast } = useToast();
 
-  const [email, setEmail] = useState("");
+  const initialEmail = searchParams.get("email") ?? "";
+  const isVerifiedRedirect = searchParams.get("verified") === "1";
+
+  const [manualEmail, setManualEmail] = useState<string | null>(null);
+  const email = manualEmail ?? initialEmail;
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<{ message: string; code?: string } | null>(null);
+
+  useEffect(() => {
+    if (!authLoading && user?.role === "CUSTOMER" && user.emailVerified) {
+      const nextPath = sanitizeInternalRedirect(searchParams.get("next"), "/dashboard");
+      router.replace(nextPath);
+    }
+  }, [authLoading, user, router, searchParams]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -102,6 +113,16 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent className="space-y-5">
+        {isVerifiedRedirect && !formError && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-3 text-xs font-medium text-[var(--color-success)]"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Your email address is verified. Sign in below to continue.</span>
+          </div>
+        )}
+
         {formError && (
           <ErrorMessage
             title="Sign-in failed"
@@ -127,7 +148,7 @@ export function LoginForm() {
             autoComplete="email"
             placeholder="you@example.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => setManualEmail(e.target.value)}
             error={fieldErrors.email}
             required
           />

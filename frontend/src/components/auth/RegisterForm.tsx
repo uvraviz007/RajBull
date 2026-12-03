@@ -1,15 +1,17 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, EyeOff, UserPlus } from "lucide-react";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { useRouter } from "next/navigation";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/context/AuthContext";
 import { apiClient, ApiClientError } from "@/lib/apiClient";
 import { cn } from "@/utils/cn";
 import {
@@ -32,6 +34,8 @@ const STRENGTH_BAR_COLORS = [
  * Enforces 12-128 character password policy and displays email verification instructions.
  */
 export function RegisterForm() {
+  const router = useRouter();
+  const { user, isLoading: authLoading } = useAuth();
   const { addToast } = useToast();
 
   const [fullName, setFullName] = useState("");
@@ -42,8 +46,13 @@ export function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authLoading && user?.role === "CUSTOMER" && user.emailVerified) {
+      router.replace("/dashboard");
+    }
+  }, [authLoading, user, router]);
 
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
@@ -88,29 +97,29 @@ export function RegisterForm() {
       return;
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
     setIsSubmitting(true);
     try {
-      const response = await apiClient.post<{ success: boolean; message?: string }>(
+      await apiClient.post<{ success: boolean; message?: string }>(
         "/auth/register",
         {
           fullName: fullName.trim(),
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           password,
           confirmPassword,
         },
       );
 
-      setSubmittedMessage(
-        response.message ??
-          "Registration submitted. Please check your email for verification instructions.",
-      );
       setPassword("");
       setConfirmPassword("");
       addToast({
         variant: "success",
-        title: "Registration submitted",
+        title: "Verification email sent",
         description: "Check your email to verify your account before signing in.",
       });
+      router.push(
+        `/verify-email?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
+      );
     } catch (error) {
       if (error instanceof ApiClientError) {
         setFormError(error.message);
@@ -121,38 +130,6 @@ export function RegisterForm() {
       setIsSubmitting(false);
     }
   };
-
-  if (submittedMessage) {
-    return (
-      <Card variant="elevated" className="mx-auto w-full max-w-lg">
-        <CardContent className="space-y-5 p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)]">
-            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <h2 className="text-2xl font-bold text-[var(--color-primary)]">
-            Check Your Email
-          </h2>
-          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-            {submittedMessage}
-          </p>
-          <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
-            <Link
-              href={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
-              className={buttonClasses({ variant: "primary", size: "md" })}
-            >
-              Verify Email / Resend Link
-            </Link>
-            <Link
-              href="/login"
-              className={buttonClasses({ variant: "outline", size: "md" })}
-            >
-              Go to Login
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
 
   return (
     <Card variant="elevated" className="mx-auto w-full max-w-lg">

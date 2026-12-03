@@ -66,6 +66,14 @@ export function errorHandler(
     message = 'Internal server error';
     code = 'DATABASE_ERROR';
   } else if (
+    err instanceof Error &&
+    'status' in err &&
+    (err as { status?: number }).status === 413
+  ) {
+    statusCode = 413;
+    message = 'Request payload exceeds maximum allowed size';
+    code = 'PAYLOAD_TOO_LARGE';
+  } else if (
     err instanceof SyntaxError &&
     'status' in err &&
     (err as { status?: number }).status === 400

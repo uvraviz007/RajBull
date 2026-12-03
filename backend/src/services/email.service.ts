@@ -40,6 +40,9 @@ function getTransporter(): Transporter | null {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 5000,
     auth,
   });
 
@@ -113,7 +116,7 @@ async function deliverMail(options: {
     if (env.NODE_ENV === 'development') {
       console.warn(`Email delivery skipped (${options.subject}): SMTP_HOST is not configured.`);
     }
-    return false;
+    return env.NODE_ENV === 'test';
   }
 
   await transporter.sendMail({
@@ -136,7 +139,7 @@ export async function sendVerificationEmail(
   rawToken: string,
 ): Promise<boolean> {
   const baseUrl = env.FRONTEND_URL.replace(/\/$/, '');
-  const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
+  const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(email)}`;
 
   return deliverMail({
     to: email,

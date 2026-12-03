@@ -115,6 +115,50 @@ enum MonitoringStatus {
   UNAVAILABLE
 }
 
+enum MonitoringSource {
+  LIGHTWEIGHT_AGENT
+  PROVIDER_API
+  MANUAL_PROBE
+}
+
+enum MonitoringHealthState {
+  NOT_CONFIGURED
+  WAITING_FOR_FIRST_REPORT
+  HEALTHY
+  STALE
+  UNREACHABLE
+  DISABLED
+  ERROR
+}
+
+enum AggregationInterval {
+  FIVE_MINUTES
+  ONE_HOUR
+  ONE_DAY
+}
+
+enum MonitoringAlertType {
+  HIGH_CPU
+  HIGH_MEMORY
+  HIGH_DISK
+  BANDWIDTH_WARNING
+  BANDWIDTH_EXCEEDED
+  STALE_TELEMETRY
+  UNREACHABLE
+}
+
+enum MonitoringAlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum MonitoringAlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
 enum InvoiceStatus {
   DRAFT
   ISSUED
@@ -171,8 +215,9 @@ model User {
   updatedSettings         PlatformSetting[]        @relation("SettingUpdatedBy")
   provisioningAttempts    ProvisioningAttempt[]    @relation("ProvisioningAttemptActor")
   serverStatusChanges     ServerStatusHistory[]    @relation("ServerStatusChangedBy")
-  createdCredentials      ServerCredential[]       @relation("CredentialCreatedBy")
-  rotatedCredentials      ServerCredential[]       @relation("CredentialRotatedBy")
+  createdCredentials            ServerCredential[]       @relation("CredentialCreatedBy")
+  rotatedCredentials            ServerCredential[]       @relation("CredentialRotatedBy")
+  acknowledgedMonitoringAlerts  ServerMonitoringAlert[]  @relation("MonitoringAlertAcknowledgedBy")
 
   @@index([role, status])
   @@index([role, createdAt])
@@ -515,10 +560,11 @@ model Subscription {
   createdAt          DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
-  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
-  plan      Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
-  server    Server?
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  orderItem       OrderItem        @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  plan            Plan             @relation(fields: [planId], references: [id], onDelete: Restrict)
+  server          Server?
+  bandwidthUsages BandwidthUsage[]
 
   @@unique([orderItemId, unitIndex])
   @@unique([id, userId])
@@ -588,9 +634,14 @@ model Server {
   subscription    Subscription          @relation(fields: [subscriptionId, userId], references: [id, userId], onDelete: Restrict)
   provider        Provider?             @relation(fields: [providerId], references: [id], onDelete: SetNull)
   operatingSystem OperatingSystem       @relation(fields: [operatingSystemId], references: [id], onDelete: Restrict)
-  credential      ServerCredential?
-  metrics         ServerMetric[]
-  statusHistory   ServerStatusHistory[]
+  credential            ServerCredential?
+  monitoringConfig      MonitoringConfiguration?
+  monitoringCredentials MonitoringCredential[]
+  metrics               ServerMetric[]
+  metricAggregates      ServerMetricAggregate[]
+  monitoringAlerts      ServerMonitoringAlert[]
+  bandwidthUsages       BandwidthUsage[]
+  statusHistory         ServerStatusHistory[]
 
   @@unique([subscriptionId, userId])
   @@index([userId, status])
@@ -686,19 +737,181 @@ model ServerStatusHistory {
 }
 
 model ServerMetric {
-  id                      String   @id @default(uuid()) @db.Uuid
-  serverId                String   @db.Uuid
-  cpuUsagePercent         Decimal  @db.Decimal(5, 2)
+  id                      String           @id @default(uuid()) @db.Uuid
+  serverId                String           @db.Uuid
+  source                  MonitoringSource @default(LIGHTWEIGHT_AGENT)
+  reportId                String?
+  requestHash             String?
+  observedAt              DateTime         @default(now()) @db.Timestamptz(6)
+  receivedAt              DateTime         @default(now()) @db.Timestamptz(6)
+  bootId                  String?
+  cpuUsagePercent         Decimal          @db.Decimal(5, 2)
   ramUsedMB               Int
+  memoryTotalBytes        BigInt?
+  memoryUsedBytes         BigInt?
   diskUsedBytes           BigInt
+  diskTotalBytes          BigInt?
   networkReceivedBytes    BigInt
   networkTransmittedBytes BigInt
-  recordedAt              DateTime @default(now()) @db.Timestamptz(6)
+  networkRxDeltaBytes     BigInt           @default(0)
+  networkTxDeltaBytes     BigInt           @default(0)
+  uptimeSeconds           BigInt?
+  extraMetrics            Json?
+  recordedAt              DateTime         @default(now()) @db.Timestamptz(6)
 
   server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
 
+  @@unique([serverId, reportId])
   @@index([serverId, recordedAt])
+  @@index([serverId, observedAt])
+  @@index([observedAt])
   @@map("server_metrics")
+}
+
+model MonitoringConfiguration {
+  id                          String                @id @default(uuid()) @db.Uuid
+  serverId                    String                @unique @db.Uuid
+  isEnabled                   Boolean               @default(false)
+  source                      MonitoringSource      @default(LIGHTWEIGHT_AGENT)
+  monitoringState             MonitoringHealthState @default(NOT_CONFIGURED)
+  reportingIntervalSeconds    Int                   @default(60)
+  staleThresholdSeconds       Int                   @default(300)
+  unreachableThresholdSeconds Int                   @default(900)
+  bandwidthLimitBytes         BigInt?
+  latestObservedAt            DateTime?             @db.Timestamptz(6)
+  latestBootId                String?
+  lastErrorMessage            String?
+  lastEvaluatedAt             DateTime?             @db.Timestamptz(6)
+  lastReportedIp              String?               @db.Inet
+  consecutiveCpuBreaches      Int                   @default(0)
+  consecutiveMemoryBreaches   Int                   @default(0)
+  consecutiveDiskBreaches     Int                   @default(0)
+  enabledAt                   DateTime?             @db.Timestamptz(6)
+  disabledAt                  DateTime?             @db.Timestamptz(6)
+  createdAt                   DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime              @updatedAt @db.Timestamptz(6)
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([monitoringState, isEnabled])
+  @@index([latestObservedAt])
+  @@map("monitoring_configurations")
+}
+
+model MonitoringCredential {
+  id                   String    @id @default(uuid()) @db.Uuid
+  serverId             String    @db.Uuid
+  credentialIdentifier String    @unique
+  secretHash           String
+  hashAlgorithm        String    @default("hmac-sha256-v1")
+  isActive             Boolean   @default(true)
+  lastUsedAt           DateTime? @db.Timestamptz(6)
+  lastUsedIp           String?   @db.Inet
+  expiresAt            DateTime? @db.Timestamptz(6)
+  revokedAt            DateTime? @db.Timestamptz(6)
+  revokedReason        String?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([serverId, isActive])
+  @@index([isActive, expiresAt])
+  @@map("monitoring_credentials")
+}
+
+model ServerMetricAggregate {
+  id                  String              @id @default(uuid()) @db.Uuid
+  serverId            String              @db.Uuid
+  interval            AggregationInterval
+  bucketStart         DateTime            @db.Timestamptz(6)
+  sampleCount         Int
+  cpuAvgPercent       Decimal?            @db.Decimal(5, 2)
+  cpuMaxPercent       Decimal?            @db.Decimal(5, 2)
+  memoryAvgPercent    Decimal?            @db.Decimal(5, 2)
+  memoryMaxPercent    Decimal?            @db.Decimal(5, 2)
+  diskAvgPercent      Decimal?            @db.Decimal(5, 2)
+  diskMaxPercent      Decimal?            @db.Decimal(5, 2)
+  networkRxDeltaBytes BigInt              @default(0)
+  networkTxDeltaBytes BigInt              @default(0)
+  uptimeMaxSeconds    BigInt?
+  createdAt           DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @db.Timestamptz(6)
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, interval, bucketStart])
+  @@index([serverId, interval, bucketStart])
+  @@index([bucketStart])
+  @@map("server_metric_aggregates")
+}
+
+model ServerMonitoringAlert {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  serverId             String                  @db.Uuid
+  alertType            MonitoringAlertType
+  severity             MonitoringAlertSeverity
+  status               MonitoringAlertStatus   @default(OPEN)
+  title                String
+  message              String
+  metricValue          Decimal?                @db.Decimal(14, 2)
+  thresholdValue       Decimal?                @db.Decimal(14, 2)
+  unit                 String?
+  triggeredAt          DateTime                @default(now()) @db.Timestamptz(6)
+  lastObservedAt       DateTime                @default(now()) @db.Timestamptz(6)
+  acknowledgedAt       DateTime?               @db.Timestamptz(6)
+  acknowledgedByUserId String?                 @db.Uuid
+  acknowledgementNote  String?
+  resolvedAt           DateTime?               @db.Timestamptz(6)
+  resolutionReason     String?
+  metadata             Json?
+  createdAt            DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(6)
+
+  server         Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  acknowledgedBy User?  @relation("MonitoringAlertAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([serverId, status, triggeredAt])
+  @@index([status, severity, triggeredAt])
+  @@index([alertType, status])
+  @@map("server_monitoring_alerts")
+}
+
+model BandwidthUsage {
+  id                   String    @id @default(uuid()) @db.Uuid
+  serverId             String    @db.Uuid
+  subscriptionId       String    @db.Uuid
+  periodStart          DateTime  @db.Timestamptz(6)
+  periodEnd            DateTime  @db.Timestamptz(6)
+  rxBytes              BigInt    @default(0)
+  txBytes              BigInt    @default(0)
+  totalBytes           BigInt    @default(0)
+  allowanceBytes       BigInt?
+  lastSampleObservedAt DateTime? @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(6)
+
+  server       Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, periodStart, periodEnd])
+  @@index([subscriptionId, periodStart])
+  @@index([serverId, periodStart])
+  @@map("bandwidth_usages")
+}
+
+model BackgroundJobLease {
+  jobName         String    @id
+  holderId        String
+  acquiredAt      DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt       DateTime  @db.Timestamptz(6)
+  lastSucceededAt DateTime? @db.Timestamptz(6)
+  lastFailedAt    DateTime? @db.Timestamptz(6)
+  lastError       String?
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("background_job_leases")
 }
 
 model Invoice {

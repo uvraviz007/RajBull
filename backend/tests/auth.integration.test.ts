@@ -732,4 +732,135 @@ describe('Phase 4 Authentication & Authorization Integration Suite', () => {
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.mfaVerified).toBe(true);
   });
+
+  it('handles verification link parameters, resend invalidation, expired/invalid/already-verified tokens, multi-account registration, and protected route blocks', async () => {
+    const agent = request.agent(app);
+    const csrf = await getCsrf(agent);
+
+    // 1. Register first customer without verifying yet
+    const reg1 = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        fullName: 'First User',
+        email: 'first.verify@example.com',
+        password: 'StrongPassword!2026',
+        confirmPassword: 'StrongPassword!2026',
+      });
+    expect(reg1.status).toBe(201);
+
+    const outboxAfterFirst = getTestEmailOutbox();
+    const firstMsg = [...outboxAfterFirst]
+      .reverse()
+      .find((m) => m.to === 'first.verify@example.com');
+    expect(firstMsg).toBeDefined();
+    expect(firstMsg?.text).toContain('/verify-email?token=');
+    expect(firstMsg?.text).toContain('email=first.verify%40example.com');
+
+    const firstToken = extractTokenFromEmail('Verify your RAJBULL VPS');
+
+    // Unverified user is blocked from login and protected customer endpoints
+    const blockedLogin = await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        email: 'first.verify@example.com',
+        password: 'StrongPassword!2026',
+      });
+    expect(blockedLogin.status).toBe(403);
+    expect(blockedLogin.body.code).toBe('EMAIL_NOT_VERIFIED');
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await agent.get('/api/customer/dashboard/summary')).status).toBe(401);
+    expect((await agent.get('/api/orders')).status).toBe(401);
+
+    // 2. User chooses to register another customer using a different email without being trapped
+    const reg2 = await agent
+      .post('/api/auth/register')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        fullName: 'Second User',
+        email: 'second.verify@example.com',
+        password: 'StrongPassword!2026',
+        confirmPassword: 'StrongPassword!2026',
+      });
+    expect(reg2.status).toBe(201);
+
+    // 3. Resend verification email for first user -> previous token invalidated
+    const resendRes = await agent
+      .post('/api/auth/resend-verification')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'first.verify@example.com' });
+    expect(resendRes.status).toBe(200);
+
+    const latestToken = extractTokenFromEmail('Verify your RAJBULL VPS');
+    expect(latestToken).not.toBe(firstToken);
+
+    const staleAttempt = await agent
+      .post('/api/auth/verify-email')
+      .set('X-CSRF-Token', csrf)
+      .send({ token: firstToken });
+    expect(staleAttempt.status).toBe(400);
+    expect(staleAttempt.body.code).toBe('VERIFICATION_TOKEN_SUPERSEDED');
+
+    // 4. Invalid token rejected
+    const invalidAttempt = await agent
+      .post('/api/auth/verify-email')
+      .set('X-CSRF-Token', csrf)
+      .send({ token: 'nonexistent-token-1234567890' });
+    expect(invalidAttempt.status).toBe(400);
+    expect(invalidAttempt.body.code).toBe('INVALID_VERIFICATION_TOKEN');
+
+    // 5. Expired token rejected clearly
+    await prisma.emailVerificationToken.updateMany({
+      where: { tokenHash: hashToken(latestToken) },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+    const expiredAttempt = await agent
+      .post('/api/auth/verify-email')
+      .set('X-CSRF-Token', csrf)
+      .send({ token: latestToken });
+    expect(expiredAttempt.status).toBe(400);
+    expect(expiredAttempt.body.code).toBe('VERIFICATION_TOKEN_EXPIRED');
+
+    // 6. Request another fresh link and verify successfully
+    const resend2 = await agent
+      .post('/api/auth/resend-verification')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'first.verify@example.com' });
+    expect(resend2.status).toBe(200);
+    const freshToken = extractTokenFromEmail('Verify your RAJBULL VPS');
+
+    const verifyOk = await agent
+      .post('/api/auth/verify-email')
+      .set('X-CSRF-Token', csrf)
+      .send({ token: freshToken });
+    expect(verifyOk.status).toBe(200);
+    expect(verifyOk.body.data.email).toBe('first.verify@example.com');
+
+    // 7. Reusing consumed token after verification returns EMAIL_ALREADY_VERIFIED cleanly
+    const alreadyVerifiedAttempt = await agent
+      .post('/api/auth/verify-email')
+      .set('X-CSRF-Token', csrf)
+      .send({ token: freshToken });
+    expect(alreadyVerifiedAttempt.status).toBe(400);
+    expect(alreadyVerifiedAttempt.body.code).toBe('EMAIL_ALREADY_VERIFIED');
+
+    // 8. Resend on already-verified account keeps non-enumerating 200 & leaves user verified
+    const resendVerified = await agent
+      .post('/api/auth/resend-verification')
+      .set('X-CSRF-Token', csrf)
+      .send({ email: 'first.verify@example.com' });
+    expect(resendVerified.status).toBe(200);
+
+    // 9. Verified user signs in cleanly
+    const loginOk = await agent
+      .post('/api/auth/login')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        email: 'first.verify@example.com',
+        password: 'StrongPassword!2026',
+      });
+    expect(loginOk.status).toBe(200);
+    expect(loginOk.body.data.user.emailVerified).toBe(true);
+  });
 });
