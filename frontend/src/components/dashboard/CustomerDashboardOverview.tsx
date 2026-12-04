@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   CreditCard,
   Receipt,
@@ -25,11 +27,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatPaiseToInr } from "@/services/catalogService";
-import { fetchCustomerDashboardSummary } from "@/services/customerDashboardService";
+import {
+  fetchCustomerDashboardSummary,
+  isSessionExpiredError,
+} from "@/services/customerDashboardService";
 import type { CustomerDashboardSummaryDto } from "@/types/vps";
 import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 
 export function CustomerDashboardOverview() {
+  const router = useRouter();
   const [summary, setSummary] = useState<CustomerDashboardSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +52,10 @@ export function CustomerDashboardOverview() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard");
+          return;
+        }
         setError(
           err instanceof Error
             ? err.message
@@ -56,7 +66,7 @@ export function CustomerDashboardOverview() {
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, router]);
 
   if (loading) {
     return (
@@ -113,7 +123,8 @@ export function CustomerDashboardOverview() {
               {summary.servers.active}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {summary.servers.total} total • {summary.servers.pendingOrProvisioning} provisioning
+              {summary.servers.total} total • {summary.servers.suspended} suspended •{" "}
+              {summary.servers.expired} expired
             </p>
           </CardContent>
         </Card>
@@ -147,7 +158,8 @@ export function CustomerDashboardOverview() {
               {summary.orders.total}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {summary.orders.pendingPayment} unpaid • {summary.orders.awaitingProvisioning} awaiting setup
+              {summary.orders.pendingPayment} pending payment •{" "}
+              {summary.orders.awaitingProvisioning} awaiting setup
             </p>
           </CardContent>
         </Card>
@@ -170,6 +182,99 @@ export function CustomerDashboardOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Monitoring & Pending Payment Notices */}
+      {summary.monitoring ? (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+              <div>
+                <CardTitle>Infrastructure Telemetry Summary</CardTitle>
+                <CardDescription>
+                  Agent connectivity &amp; active threshold alerts across your VPS fleet
+                </CardDescription>
+              </div>
+            </div>
+            <Link href="/dashboard/servers">
+              <Button
+                variant="outline"
+                size="sm"
+                rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+              >
+                Inspect Servers
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Configured Servers</p>
+                <p className="mt-1 text-xl font-bold text-[var(--color-primary)]">
+                  {summary.monitoring.configuredServers}
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Healthy Telemetry</p>
+                <p className="mt-1 text-xl font-bold text-[var(--color-success)]">
+                  {summary.monitoring.healthyServers}
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Stale / Unreachable</p>
+                <p
+                  className={`mt-1 text-xl font-bold ${
+                    summary.monitoring.staleOrUnreachableServers > 0
+                      ? "text-[var(--color-warning)]"
+                      : "text-[var(--text-primary)]"
+                  }`}
+                >
+                  {summary.monitoring.staleOrUnreachableServers}
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+                <p className="text-xs text-[var(--text-muted)]">Unresolved Alerts</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <p
+                    className={`text-xl font-bold ${
+                      summary.monitoring.unresolvedAlerts > 0
+                        ? "text-[var(--color-error)]"
+                        : "text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {summary.monitoring.unresolvedAlerts}
+                  </p>
+                  {summary.monitoring.unresolvedAlerts > 0 ? (
+                    <AlertTriangle
+                      className="h-4 w-4 text-[var(--color-error)]"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {summary.orders.pendingPayment > 0 ? (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              You have {summary.orders.pendingPayment} order
+              {summary.orders.pendingPayment === 1 ? "" : "s"} awaiting payment
+            </p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Complete Razorpay checkout to initiate manual provisioning by the RAJBULL operations team.
+            </p>
+          </div>
+          <Link href="/orders?status=PENDING_PAYMENT">
+            <Button variant="primary" size="sm">
+              Complete Pending Payment
+            </Button>
+          </Link>
+        </div>
+      ) : null}
 
       {/* Main Content Split */}
       <div className="grid gap-6 lg:grid-cols-2">

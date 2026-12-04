@@ -23,6 +23,15 @@ export const siteConfig = {
     login: { label: "Login", href: "/login" },
     register: { label: "Get Started", href: "/register" },
   },
+  customerNav: [
+    { label: "Overview", href: "/dashboard" },
+    { label: "My Servers", href: "/dashboard/servers" },
+    { label: "Orders", href: "/orders" },
+    { label: "Subscriptions", href: "/dashboard/subscriptions" },
+    { label: "Invoices", href: "/dashboard/invoices" },
+    { label: "Profile", href: "/dashboard/profile" },
+    { label: "Security", href: "/dashboard/security" },
+  ] satisfies NavItem[],
   footerLinks: {
     product: [
       { label: "Linux VPS", href: "/linux-vps" },

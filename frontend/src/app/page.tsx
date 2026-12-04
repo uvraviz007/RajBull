@@ -11,7 +11,9 @@ import { WhyChooseSection } from "@/components/home/WhyChooseSection";
 import { getFaqsByCategory } from "@/data/faqs";
 
 export const metadata: Metadata = {
-  title: "RAJBULL VPS — Power. Performance. Control.",
+  title: {
+    absolute: "RAJBULL VPS — Power. Performance. Control.",
+  },
   description:
     "Flexible Linux and Windows VPS hosting in India with transparent INR pricing, manual verified provisioning, and centralized management.",
 };

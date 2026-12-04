@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, RefreshCw, Search, Server } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -18,11 +19,13 @@ import {
   fetchAdminProvisioningOrderDetail,
   fetchAdminProvisioningQueue,
   fetchAdminProvisioningSummary,
+  isAdminAuthError,
   markOrderProvisioningFailed,
   provisionOrderManually,
   retryOrderProvisioning,
+  type ProvisionOrderResultDto,
 } from "@/services/adminPortalService";
-import { formatPaiseToInr, formatRam } from "@/services/catalogService";
+import { formatBandwidth, formatPaiseToInr, formatRam } from "@/services/catalogService";
 import { generateIdempotencyKey } from "@/services/orderService";
 import type {
   AdminProviderDto,
@@ -36,23 +39,26 @@ import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 type QueueStatusFilter = "ALL" | "AWAITING_PROVISIONING" | "PROVISIONING" | "FAILED";
 
 export function AdminProvisioningTab() {
+  const router = useRouter();
   const { addToast } = useToast();
 
   const [summary, setSummary] = useState<AdminProvisioningSummaryDto | null>(null);
   const [orders, setOrders] = useState<AdminProvisioningOrderDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<QueueStatusFilter>("ALL");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [providers, setProviders] = useState<AdminProviderDto[]>([]);
 
-  // Provision Modal State
+  // Provision Modal State (never persist initialPassword/sshPublicKey)
   const [provisionTarget, setProvisionTarget] =
     useState<AdminProvisioningOrderDto | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [selectedOrderItemId, setSelectedOrderItemId] = useState("");
-  const [selectedUnitIndex, setSelectedUnitIndex] = useState(0);
+  const [selectedUnitIndex, setSelectedUnitIndex] = useState(1);
   const [providerId, setProviderId] = useState("");
   const [providerServerId, setProviderServerId] = useState("");
   const [region, setRegion] = useState("");
@@ -60,6 +66,8 @@ export function AdminProvisioningTab() {
   const [hostname, setHostname] = useState("");
   const [ipv4Address, setIpv4Address] = useState("");
   const [ipv6Address, setIpv6Address] = useState("");
+  const [additionalIpv4Text, setAdditionalIpv4Text] = useState("");
+  const [additionalIpv6Text, setAdditionalIpv6Text] = useState("");
   const [connectionProtocol, setConnectionProtocol] =
     useState<ConnectionProtocol>("SSH");
   const [connectionPort, setConnectionPort] = useState("22");
@@ -69,9 +77,14 @@ export function AdminProvisioningTab() {
   const [sshPublicKey, setSshPublicKey] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [providerCostInr, setProviderCostInr] = useState("");
+  const [upstreamConfirmed, setUpstreamConfirmed] = useState(false);
   const [submittingProvision, setSubmittingProvision] = useState(false);
   const [provisionError, setProvisionError] = useState<string | null>(null);
   const [attemptIdempotencyKey, setAttemptIdempotencyKey] = useState("");
+  const [lastProvisionReceipt, setLastProvisionReceipt] = useState<{
+    orderNumber: string;
+    servers: NonNullable<ProvisionOrderResultDto["createdServers"]>;
+  } | null>(null);
 
   // Failure Modal State
   const [failureTarget, setFailureTarget] =
@@ -85,11 +98,19 @@ export function AdminProvisioningTab() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    return () => {
+      setInitialPassword("");
+      setSshPublicKey("");
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void Promise.all([
       fetchAdminProvisioningSummary(),
       fetchAdminProvisioningQueue({
-        limit: 25,
+        page,
+        limit: 20,
         status: statusFilter === "ALL" ? undefined : statusFilter,
         search: search.trim() || undefined,
       }),
@@ -99,12 +120,17 @@ export function AdminProvisioningTab() {
         if (!active) return;
         setSummary(sumData);
         setOrders(queueData.orders);
+        setTotalPages(Math.max(1, queueData.pagination.totalPages));
         setProviders(provData.providers);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
+        if (isAdminAuthError(err)) {
+          router.replace("/admin/login");
+          return;
+        }
         setError(
           err instanceof Error ? err.message : "Unable to load manual provisioning queue.",
         );
@@ -113,48 +139,72 @@ export function AdminProvisioningTab() {
     return () => {
       active = false;
     };
-  }, [statusFilter, search, refreshKey]);
+  }, [page, statusFilter, search, refreshKey, router]);
+
+  const closeProvisionModal = () => {
+    setProvisionTarget(null);
+    setInitialPassword("");
+    setSshPublicKey("");
+    setUpstreamConfirmed(false);
+    setProvisionError(null);
+  };
+
+  const applyItemSelectionDefaults = (
+    detail: AdminProvisioningOrderDto,
+    itemId: string,
+  ) => {
+    const item = detail.items.find((i) => i.id === itemId) ?? detail.items[0];
+    if (!item) return;
+    const firstPendingUnit =
+      item.units.find((u) => !u.isProvisioned)?.unitIndex ?? 1;
+    const isWindows = item.plan.productType === "WINDOWS";
+    const compatibleProviders = providers.filter((p) =>
+      p.supportedProductTypes.includes(item.plan.productType),
+    );
+    const defaultProvider = compatibleProviders[0] ?? providers[0];
+
+    setSelectedOrderItemId(item.id);
+    setSelectedUnitIndex(firstPendingUnit);
+    setProviderId(defaultProvider?.id ?? "");
+    setRegion(defaultProvider?.availableRegions[0] ?? "");
+    setDisplayName(`${item.plan.name} (${detail.customer.fullName})`);
+    setHostname(item.requestedHostname ?? "");
+    setConnectionProtocol(isWindows ? "RDP" : "SSH");
+    setConnectionPort(isWindows ? "3389" : "22");
+    setUsername(isWindows ? "Administrator" : "root");
+  };
 
   const openProvisionModal = async (queueOrder: AdminProvisioningOrderDto) => {
     setProvisionError(null);
     setAttemptIdempotencyKey(generateIdempotencyKey());
     setLoadingDetail(true);
     setProvisionTarget(queueOrder);
+    setUpstreamConfirmed(false);
+    setInitialPassword("");
+    setSshPublicKey("");
+    setAdditionalIpv4Text("");
+    setAdditionalIpv6Text("");
 
     try {
       const detail = await fetchAdminProvisioningOrderDetail(queueOrder.id);
       setProvisionTarget(detail);
-      const firstItem = detail.items[0];
-      const firstPendingUnit =
-        firstItem?.units.find((u) => !u.isProvisioned)?.unitIndex ?? 0;
-      const isWindows = firstItem?.plan.productType === "WINDOWS";
-      const defaultProvider =
-        providers.find((p) =>
-          p.supportedProductTypes.includes(firstItem?.plan.productType ?? "LINUX"),
-        ) ?? providers[0];
-
-      setSelectedOrderItemId(firstItem?.id ?? "");
-      setSelectedUnitIndex(firstPendingUnit);
-      setProviderId(defaultProvider?.id ?? "");
+      const pendingItem =
+        detail.items.find((i) => i.units.some((u) => !u.isProvisioned)) ??
+        detail.items[0];
+      if (pendingItem) {
+        applyItemSelectionDefaults(detail, pendingItem.id);
+      }
       setProviderServerId("");
-      setRegion(defaultProvider?.availableRegions[0] ?? "");
-      setDisplayName(
-        firstItem
-          ? `${firstItem.plan.name} (${detail.customer.fullName})`
-          : "",
-      );
-      setHostname(firstItem?.requestedHostname ?? "");
       setIpv4Address("");
       setIpv6Address("");
-      setConnectionProtocol(isWindows ? "RDP" : "SSH");
-      setConnectionPort(isWindows ? "3389" : "22");
       setAuthMethod("PASSWORD");
-      setUsername(isWindows ? "Administrator" : "root");
-      setInitialPassword("");
-      setSshPublicKey("");
       setInternalNotes("");
       setProviderCostInr("");
     } catch (err) {
+      if (isAdminAuthError(err)) {
+        router.replace("/admin/login");
+        return;
+      }
       setProvisionError(
         err instanceof Error ? err.message : "Failed to load provisioning detail.",
       );
@@ -190,9 +240,11 @@ export function AdminProvisioningTab() {
     }
     if (
       (authMethod === "PASSWORD" || authMethod === "PASSWORD_AND_SSH_KEY") &&
-      !initialPassword
+      initialPassword.length < 12
     ) {
-      setProvisionError("Initial password is required for password-based authentication.");
+      setProvisionError(
+        "Initial password must be at least 12 characters for password-based authentication.",
+      );
       return;
     }
     if (
@@ -202,6 +254,21 @@ export function AdminProvisioningTab() {
       setProvisionError("SSH public key is required when SSH key authentication is selected.");
       return;
     }
+    if (!upstreamConfirmed) {
+      setProvisionError(
+        "Confirm that this VPS has been manually provisioned at the upstream provider first.",
+      );
+      return;
+    }
+
+    const additionalIpv4Addresses = additionalIpv4Text
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const additionalIpv6Addresses = additionalIpv6Text
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     const parsedCostPaise =
       providerCostInr.trim().length > 0
@@ -217,7 +284,7 @@ export function AdminProvisioningTab() {
 
     setSubmittingProvision(true);
     try {
-      await provisionOrderManually({
+      const outcome = await provisionOrderManually({
         orderId: provisionTarget.id,
         idempotencyKey: attemptIdempotencyKey || generateIdempotencyKey(),
         payload: {
@@ -230,6 +297,8 @@ export function AdminProvisioningTab() {
           hostname: hostname.trim().toLowerCase(),
           ipv4Address: ipv4Address.trim(),
           ipv6Address: ipv6Address.trim() || null,
+          ...(additionalIpv4Addresses.length > 0 ? { additionalIpv4Addresses } : {}),
+          ...(additionalIpv6Addresses.length > 0 ? { additionalIpv6Addresses } : {}),
           connectionProtocol,
           connectionPort: parsedPort,
           authenticationMethod: authMethod,
@@ -241,14 +310,24 @@ export function AdminProvisioningTab() {
         },
       });
       setInitialPassword("");
+      setSshPublicKey("");
+      setUpstreamConfirmed(false);
+      setLastProvisionReceipt({
+        orderNumber: provisionTarget.orderNumber,
+        servers: outcome.createdServers ?? [],
+      });
       setProvisionTarget(null);
       addToast({
         variant: "success",
         title: "VPS provisioned manually",
-        description: `Provisioned instance linked to order ${provisionTarget.orderNumber}.`,
+        description: `Provisioned server for order ${provisionTarget.orderNumber}.`,
       });
       setRefreshKey((k) => k + 1);
     } catch (err) {
+      if (isAdminAuthError(err)) {
+        router.replace("/admin/login");
+        return;
+      }
       setProvisionError(
         err instanceof ApiClientError ? err.message : "Manual provisioning request failed.",
       );
@@ -363,6 +442,34 @@ export function AdminProvisioningTab() {
         </div>
       )}
 
+      {lastProvisionReceipt && (
+        <div
+          role="status"
+          className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-4 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-[var(--color-success)]">
+              Provisioning Completed — Order {lastProvisionReceipt.orderNumber}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setLastProvisionReceipt(null)}
+            >
+              Dismiss
+            </Button>
+          </div>
+          {lastProvisionReceipt.servers.map((srv) => (
+            <p key={srv.id} className="font-mono text-[var(--text-primary)]">
+              Server ID: <strong>{srv.id}</strong> • Subscription ID:{" "}
+              <strong>{srv.subscriptionId}</strong> • Hostname: {srv.hostname} (Unit #
+              {srv.unitIndex})
+            </p>
+          ))}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-col gap-3 rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
@@ -371,7 +478,11 @@ export function AdminProvisioningTab() {
               <button
                 key={st}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => {
+                  setLoading(true);
+                  setPage(1);
+                  setStatusFilter(st);
+                }}
                 className={`rounded-[var(--radius-full)] border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   statusFilter === st
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
@@ -513,22 +624,123 @@ export function AdminProvisioningTab() {
               </Card>
             );
           })}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-muted)]">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((p) => Math.max(1, p - 1));
+                  }}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((p) => p + 1);
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* Manual Provisioning Modal */}
       <Modal
         isOpen={Boolean(provisionTarget)}
-        onClose={() => setProvisionTarget(null)}
+        onClose={closeProvisionModal}
         title={`Manual VPS Provisioning — ${provisionTarget?.orderNumber ?? ""}`}
-        description="Assign an existing infrastructure provider server and encrypt initial customer credentials."
+        description="Assign an existing upstream provider server and encrypt initial customer credentials."
         className="max-w-2xl max-h-[90vh] overflow-y-auto"
       >
         {loadingDetail ? (
           <Skeleton className="h-64 w-full" />
-        ) : (
+        ) : provisionTarget ? (
           <form onSubmit={handleProvisionSubmit} noValidate className="space-y-4">
             {provisionError && <ErrorMessage title="Provisioning failed" message={provisionError} />}
+
+            {/* Purchased Specs & Multi-Unit Selection */}
+            {(() => {
+              const activeItem =
+                provisionTarget.items.find((i) => i.id === selectedOrderItemId) ??
+                provisionTarget.items[0];
+              if (!activeItem) return null;
+              const pendingUnits = activeItem.units.filter((u) => !u.isProvisioned);
+              return (
+                <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-semibold text-[var(--color-primary)]">
+                      Purchased Spec: {activeItem.plan.name} ({activeItem.plan.productType})
+                    </span>
+                    <span className="text-[var(--text-muted)]">
+                      OS: {activeItem.operatingSystem.name} {activeItem.operatingSystem.version} •{" "}
+                      {activeItem.billingCycle}
+                    </span>
+                  </div>
+                  <p className="text-[var(--text-secondary)]">
+                    {activeItem.plan.cpuCores} vCPU • {formatRam(activeItem.plan.ramMB)} •{" "}
+                    {activeItem.plan.storageGB} GB {activeItem.plan.storageType} •{" "}
+                    {formatBandwidth(activeItem.plan.bandwidthLimitGB)} (
+                    {activeItem.plan.networkSpeedMbps} Mbps) • Remaining units:{" "}
+                    <strong>{provisionTarget.provisioning.remainingUnits}</strong> of{" "}
+                    {provisionTarget.provisioning.totalUnits}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {provisionTarget.items.length > 1 && (
+                      <label className="block font-medium text-[var(--text-primary)]">
+                        <span className="mb-1 block">Order Line Item</span>
+                        <select
+                          value={selectedOrderItemId}
+                          onChange={(e) =>
+                            applyItemSelectionDefaults(provisionTarget, e.target.value)
+                          }
+                          className="h-9 w-full rounded border border-[var(--border-strong)] bg-white px-2 text-xs"
+                        >
+                          {provisionTarget.items.map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {it.plan.name} ({it.units.filter((u) => !u.isProvisioned).length}/
+                              {it.quantity} pending)
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {activeItem.quantity > 1 && (
+                      <label className="block font-medium text-[var(--text-primary)]">
+                        <span className="mb-1 block">Unit Slot *</span>
+                        <select
+                          value={selectedUnitIndex}
+                          onChange={(e) => setSelectedUnitIndex(Number(e.target.value))}
+                          className="h-9 w-full rounded border border-[var(--border-strong)] bg-white px-2 text-xs"
+                        >
+                          {(pendingUnits.length > 0 ? pendingUnits : activeItem.units).map((u) => (
+                            <option key={u.unitIndex} value={u.unitIndex} disabled={u.isProvisioned}>
+                              Unit #{u.unitIndex}
+                              {u.isProvisioned ? " (Already Provisioned)" : " (Pending)"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {providers.length === 0 && (
               <div className="rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-xs text-[var(--color-warning)]">
@@ -603,6 +815,21 @@ export function AdminProvisioningTab() {
                 placeholder="2001:db8::1"
                 value={ipv6Address}
                 onChange={(e) => setIpv6Address(e.target.value)}
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Additional IPv4 Addresses (Comma-separated)"
+                placeholder="203.0.113.11, 203.0.113.12"
+                value={additionalIpv4Text}
+                onChange={(e) => setAdditionalIpv4Text(e.target.value)}
+              />
+              <Input
+                label="Additional IPv6 Addresses (Comma-separated)"
+                placeholder="2001:db8::2"
+                value={additionalIpv6Text}
+                onChange={(e) => setAdditionalIpv6Text(e.target.value)}
               />
             </div>
 
@@ -693,12 +920,25 @@ export function AdminProvisioningTab() {
               onChange={(e) => setInternalNotes(e.target.value)}
             />
 
+            <label className="flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-xs text-[var(--text-primary)]">
+              <input
+                type="checkbox"
+                checked={upstreamConfirmed}
+                onChange={(e) => setUpstreamConfirmed(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                I confirm that this VPS instance has been manually purchased and verified at the
+                upstream provider and that assigned IP/login credentials are accurate.
+              </span>
+            </label>
+
             <div className="flex justify-end gap-2 pt-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setProvisionTarget(null)}
+                onClick={closeProvisionModal}
               >
                 Cancel
               </Button>
@@ -713,7 +953,7 @@ export function AdminProvisioningTab() {
               </Button>
             </div>
           </form>
-        )}
+        ) : null}
       </Modal>
 
       {/* Mark Failed Modal */}

@@ -21,7 +21,8 @@ export interface DropdownProps {
 }
 
 /**
- * Accessible dropdown menu supporting keyboard Escape and outside-click dismissal.
+ * Accessible dropdown menu supporting keyboard Escape, arrow navigation,
+ * Home/End shortcuts, and outside-click dismissal.
  */
 export function Dropdown({
   triggerLabel,
@@ -31,6 +32,8 @@ export function Dropdown({
 }: DropdownProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
   useEffect(() => {
@@ -45,6 +48,32 @@ export function Dropdown({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+
+      if (!menuRef.current) return;
+      const menuItems = Array.from(
+        menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      );
+      if (menuItems.length === 0) return;
+
+      const currentIndex = menuItems.indexOf(document.activeElement as HTMLElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % menuItems.length : 0;
+        menuItems[nextIndex]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        const prevIndex =
+          currentIndex > 0 ? currentIndex - 1 : menuItems.length - 1;
+        menuItems[prevIndex]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        menuItems[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        menuItems[menuItems.length - 1]?.focus();
       }
     };
 
@@ -59,12 +88,13 @@ export function Dropdown({
   return (
     <div ref={containerRef} className={cn("relative inline-block", className)}>
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={menuId}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--color-primary)] cursor-pointer"
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-highlight)] focus-visible:ring-offset-2 cursor-pointer"
       >
         <span>{triggerLabel}</span>
         <ChevronDown
@@ -75,10 +105,11 @@ export function Dropdown({
 
       {open && (
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           className={cn(
-            "absolute z-40 mt-2 min-w-48 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-lg)]",
+            "absolute z-40 mt-2 min-w-52 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-lg)]",
             align === "right" ? "right-0" : "left-0",
           )}
         >

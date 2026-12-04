@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/Card";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
@@ -22,6 +23,7 @@ import { apiClient, ApiClientError, setInMemoryCsrfToken } from "@/lib/apiClient
 import {
   fetchCustomerActivity,
   fetchCustomerSessions,
+  isSessionExpiredError,
   revokeCustomerSession,
 } from "@/services/customerDashboardService";
 import type { CustomerActivityDto, CustomerSessionDto } from "@/types/vps";
@@ -41,32 +43,68 @@ export function CustomerSecurityPanel() {
 
   const [sessions, setSessions] = useState<CustomerSessionDto[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [sessionToRevoke, setSessionToRevoke] = useState<CustomerSessionDto | null>(null);
+  const [confirmLogoutAllOpen, setConfirmLogoutAllOpen] = useState(false);
 
   const [activities, setActivities] = useState<CustomerActivityDto[]>([]);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityTotalPages, setActivityTotalPages] = useState(1);
   const [loadingActivity, setLoadingActivity] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void Promise.allSettled([
-      fetchCustomerSessions(),
-      fetchCustomerActivity({ page: 1, limit: 15 }),
-    ]).then(([sessRes, actRes]) => {
-      if (!active) return;
-      if (sessRes.status === "fulfilled") {
-        setSessions(sessRes.value);
-      }
-      setLoadingSessions(false);
-      if (actRes.status === "fulfilled") {
-        setActivities(actRes.value.activities);
-      }
-      setLoadingActivity(false);
-    });
+    void fetchCustomerSessions()
+      .then((list) => {
+        if (!active) return;
+        setSessions(list);
+        setSessionsError(null);
+        setLoadingSessions(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard/security");
+          return;
+        }
+        setSessionsError(
+          err instanceof Error ? err.message : "Unable to load active sessions.",
+        );
+        setLoadingSessions(false);
+      });
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, router]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCustomerActivity({ page: activityPage, limit: 15 })
+      .then((res) => {
+        if (!active) return;
+        setActivities(res.activities);
+        setActivityTotalPages(Math.max(1, res.pagination.totalPages));
+        setActivityError(null);
+        setLoadingActivity(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard/security");
+          return;
+        }
+        setActivityError(
+          err instanceof Error ? err.message : "Unable to load security activity log.",
+        );
+        setLoadingActivity(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activityPage, refreshKey, router]);
 
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -134,8 +172,13 @@ export function CustomerSecurityPanel() {
         router.refresh();
         return;
       }
+      setSessionToRevoke(null);
       setRefreshKey((k) => k + 1);
     } catch (error) {
+      if (isSessionExpiredError(error)) {
+        router.replace("/login?next=/dashboard/security");
+        return;
+      }
       addToast({
         variant: "error",
         title: "Could not revoke session",
@@ -151,6 +194,7 @@ export function CustomerSecurityPanel() {
     setIsRevokingAll(true);
     try {
       await logoutAll();
+      setConfirmLogoutAllOpen(false);
       addToast({
         variant: "info",
         title: "All sessions revoked",
@@ -244,6 +288,21 @@ export function CustomerSecurityPanel() {
           <CardContent className="space-y-4">
             {loadingSessions ? (
               <Skeleton className="h-36 w-full" />
+            ) : sessionsError ? (
+              <ErrorMessage
+                title="Unable to load active sessions"
+                message={sessionsError}
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setRefreshKey((k) => k + 1)}
+                  >
+                    Retry
+                  </Button>
+                }
+              />
             ) : sessions.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)]">No active sessions found.</p>
             ) : (
@@ -268,7 +327,8 @@ export function CustomerSecurityPanel() {
                         {sess.userAgent ?? "Browser client"}
                       </p>
                       <p className="text-[var(--text-muted)]">
-                        Last active: {new Date(sess.lastUsedAt).toLocaleString("en-IN")}
+                        Last active: {new Date(sess.lastUsedAt).toLocaleString("en-IN")} •
+                        Signed in: {new Date(sess.createdAt).toLocaleDateString("en-IN")}
                       </p>
                     </div>
                     <Button
@@ -277,7 +337,7 @@ export function CustomerSecurityPanel() {
                       size="sm"
                       isLoading={revokingId === sess.id}
                       leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-                      onClick={() => void handleRevokeSession(sess)}
+                      onClick={() => setSessionToRevoke(sess)}
                     >
                       Revoke
                     </Button>
@@ -292,7 +352,7 @@ export function CustomerSecurityPanel() {
                 variant="danger"
                 isLoading={isRevokingAll}
                 leftIcon={<LogOut className="h-4 w-4" />}
-                onClick={handleLogoutAll}
+                onClick={() => setConfirmLogoutAllOpen(true)}
               >
                 {isRevokingAll ? "Revoking sessions..." : "Logout All Sessions"}
               </Button>
@@ -312,31 +372,156 @@ export function CustomerSecurityPanel() {
             Recent sanitized customer authentication, order, credential reveal, and session events
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           {loadingActivity ? (
             <Skeleton className="h-36 w-full" />
+          ) : activityError ? (
+            <ErrorMessage
+              title="Unable to load activity log"
+              message={activityError}
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setRefreshKey((k) => k + 1)}
+                >
+                  Retry
+                </Button>
+              }
+            />
           ) : activities.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">No activity events logged yet.</p>
           ) : (
-            <ul className="divide-y divide-[var(--border-default)] text-sm">
-              {activities.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="font-medium text-[var(--text-primary)]">{item.description}</p>
-                    <p className="font-mono text-xs text-[var(--text-muted)]">{item.action}</p>
-                  </div>
-                  <span className="text-xs text-[var(--text-muted)]">
-                    {new Date(item.createdAt).toLocaleString("en-IN")}
+            <>
+              <ul className="divide-y divide-[var(--border-default)] text-sm">
+                {activities.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="font-medium text-[var(--text-primary)]">{item.description}</p>
+                      <p className="font-mono text-xs text-[var(--text-muted)]">{item.action}</p>
+                    </div>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {new Date(item.createdAt).toLocaleString("en-IN")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              {activityTotalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-muted)]">
+                  <span>
+                    Page {activityPage} of {activityTotalPages}
                   </span>
-                </li>
-              ))}
-            </ul>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={activityPage <= 1}
+                      onClick={() => {
+                        setLoadingActivity(true);
+                        setActivityPage((p) => Math.max(1, p - 1));
+                      }}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={activityPage >= activityTotalPages}
+                      onClick={() => {
+                        setLoadingActivity(true);
+                        setActivityPage((p) => p + 1);
+                      }}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
+
+      {/* Single Session Revocation Confirmation */}
+      <Modal
+        isOpen={Boolean(sessionToRevoke)}
+        onClose={() => setSessionToRevoke(null)}
+        title="Revoke Browser Session?"
+        description={
+          sessionToRevoke?.isCurrent
+            ? "Revoking your current session will sign you out immediately on this browser."
+            : "This device will lose access and need to sign in again."
+        }
+      >
+        <div className="space-y-4 text-xs text-[var(--text-secondary)]">
+          {sessionToRevoke && (
+            <div className="rounded border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3">
+              <p className="font-mono font-semibold text-[var(--text-primary)]">
+                {sessionToRevoke.ipAddress ?? "Unknown IP"}
+              </p>
+              <p className="mt-1">{sessionToRevoke.userAgent ?? "Browser client"}</p>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSessionToRevoke(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              isLoading={Boolean(sessionToRevoke && revokingId === sessionToRevoke.id)}
+              onClick={() => {
+                if (sessionToRevoke) {
+                  void handleRevokeSession(sessionToRevoke);
+                }
+              }}
+            >
+              Confirm Revoke
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Logout All Sessions Confirmation */}
+      <Modal
+        isOpen={confirmLogoutAllOpen}
+        onClose={() => setConfirmLogoutAllOpen(false)}
+        title="Sign Out of All Devices?"
+        description="This immediately revokes every active customer session, including this browser."
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setConfirmLogoutAllOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            isLoading={isRevokingAll}
+            onClick={() => void handleLogoutAll()}
+          >
+            Sign Out Everywhere
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

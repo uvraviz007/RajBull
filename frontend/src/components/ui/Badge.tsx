@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "react";
+import { AlertTriangle, CheckCircle2, Circle, Info, XCircle } from "lucide-react";
 import { cn } from "@/utils/cn";
 
 export type BadgeVariant =
@@ -40,6 +41,22 @@ const BADGE_SIZES: Record<BadgeSize, string> = {
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
   size?: BadgeSize;
+  indicator?: boolean;
+}
+
+function BadgeIndicator({ variant }: { variant: BadgeVariant }) {
+  switch (variant) {
+    case "success":
+      return <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    case "warning":
+      return <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    case "error":
+      return <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    case "neutral":
+      return <Circle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />;
+    default:
+      return <Info className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
 }
 
 /**
@@ -48,6 +65,7 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 export function Badge({
   variant = "primary",
   size = "sm",
+  indicator = false,
   className,
   children,
   ...props
@@ -62,6 +80,7 @@ export function Badge({
       )}
       {...props}
     >
+      {indicator && <BadgeIndicator variant={variant} />}
       {children}
     </span>
   );

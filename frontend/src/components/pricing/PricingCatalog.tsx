@@ -158,7 +158,7 @@ export function PricingCatalog() {
                   aria-selected={active}
                   onClick={() => handleCategoryChange(tab.value)}
                   className={cn(
-                    "rounded-[var(--radius-md)] px-4 py-2 text-sm font-semibold transition-all",
+                    "min-h-10 cursor-pointer rounded-[var(--radius-md)] px-4 py-2 text-sm font-semibold transition-all sm:min-h-9",
                     active
                       ? "bg-[var(--color-primary)] text-white shadow-[var(--shadow-sm)]"
                       : "bg-white text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -177,7 +177,7 @@ export function PricingCatalog() {
               <select
                 value={availability}
                 onChange={(e) => handleAvailabilityChange(e.target.value as AvailabilityFilter)}
-                className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+                className="min-h-10 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] sm:min-h-8"
               >
                 <option value="ALL">All Availability</option>
                 <option value="AVAILABLE">In Stock</option>
@@ -193,7 +193,7 @@ export function PricingCatalog() {
                 aria-label="Sort VPS plans"
                 value={sortOption}
                 onChange={(e) => handleSortChange(e.target.value as SortOption)}
-                className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+                className="min-h-10 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] sm:min-h-8"
               >
                 <option value="displayOrder:asc">Recommended Order</option>
                 <option value="price:asc">Price: Low to High</option>
@@ -217,9 +217,10 @@ export function PricingCatalog() {
                 <button
                   key={option.value}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => handleBillingCycleChange(option.value)}
                   className={cn(
-                    "rounded-[var(--radius-full)] border px-3 py-1.5 text-xs font-semibold transition-colors",
+                    "min-h-9 cursor-pointer rounded-[var(--radius-full)] border px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-7",
                     active
                       ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
                       : "border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]",

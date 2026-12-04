@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RefreshCw, Repeat } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,13 +11,17 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatPaiseToInr, formatRam } from "@/services/catalogService";
-import { fetchCustomerSubscriptions } from "@/services/customerDashboardService";
+import {
+  fetchCustomerSubscriptions,
+  isSessionExpiredError,
+} from "@/services/customerDashboardService";
 import type { CustomerSubscriptionDto, SubscriptionStatus } from "@/types/vps";
 import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 
 type SubFilter = "ALL" | SubscriptionStatus;
 
 export function CustomerSubscriptionsView() {
+  const router = useRouter();
   const [subscriptions, setSubscriptions] = useState<CustomerSubscriptionDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<SubFilter>("ALL");
   const [page, setPage] = useState(1);
@@ -41,13 +46,17 @@ export function CustomerSubscriptionsView() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard/subscriptions");
+          return;
+        }
         setError(err instanceof Error ? err.message : "Unable to load subscriptions.");
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [page, statusFilter, refreshKey]);
+  }, [page, statusFilter, refreshKey, router]);
 
   return (
     <div className="space-y-6">
@@ -137,11 +146,24 @@ export function CustomerSubscriptionsView() {
                     {sub.server ? ` • Server: ${sub.server.hostname}` : ""}
                   </p>
                   <p className="text-xs text-[var(--text-muted)]">
+                    Start:{" "}
+                    {sub.startDate
+                      ? new Date(sub.startDate).toLocaleDateString("en-IN")
+                      : "Pending"}{" "}
+                    • Period:{" "}
+                    {sub.currentPeriodStart && sub.currentPeriodEnd
+                      ? `${new Date(sub.currentPeriodStart).toLocaleDateString("en-IN")} – ${new Date(
+                          sub.currentPeriodEnd,
+                        ).toLocaleDateString("en-IN")}`
+                      : "Not active"}
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
                     Next Renewal:{" "}
                     {sub.nextRenewalDate
                       ? new Date(sub.nextRenewalDate).toLocaleDateString("en-IN")
                       : "Pending activation"}
-                    {sub.remainingDays !== null ? ` (${sub.remainingDays} days remaining)` : ""}
+                    {sub.remainingDays !== null ? ` (${sub.remainingDays} days remaining)` : ""} •{" "}
+                    <span>Manual / invoiced renewal cycle (no silent auto-debit)</span>
                   </p>
                 </div>
 

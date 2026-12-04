@@ -3,10 +3,21 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, LogOut, Menu, User } from "lucide-react";
+import {
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Receipt,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { useToast } from "@/components/ui/Toast";
 import { siteConfig } from "@/config/site";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +36,15 @@ export function Header() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const isCustomerAuthenticated = !isLoading && user?.role === "CUSTOMER";
+
+  const customerAccountItems: DropdownItem[] = [
+    { label: "My Servers", href: "/dashboard/servers", icon: <Server className="h-4 w-4" aria-hidden="true" /> },
+    { label: "Orders", href: "/orders", icon: <Receipt className="h-4 w-4" aria-hidden="true" /> },
+    { label: "Subscriptions", href: "/dashboard/subscriptions", icon: <RefreshCw className="h-4 w-4" aria-hidden="true" /> },
+    { label: "Invoices", href: "/dashboard/invoices", icon: <FileText className="h-4 w-4" aria-hidden="true" /> },
+    { label: "Profile", href: "/dashboard/profile", icon: <User className="h-4 w-4" aria-hidden="true" /> },
+    { label: "Security", href: "/dashboard/security", icon: <ShieldCheck className="h-4 w-4" aria-hidden="true" /> },
+  ];
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -89,13 +109,11 @@ export function Header() {
                   <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
                   <span>Dashboard</span>
                 </Link>
-                <Link
-                  href="/dashboard/profile"
-                  className={buttonClasses({ variant: "outline", size: "sm" })}
-                >
-                  <User className="h-4 w-4" aria-hidden="true" />
-                  <span>Profile</span>
-                </Link>
+                <Dropdown
+                  triggerLabel="Account"
+                  align="right"
+                  items={customerAccountItems}
+                />
                 <Button
                   variant="highlight"
                   size="sm"

@@ -1,4 +1,5 @@
 import {
+  ApiClientError,
   apiClient,
   downloadProtectedBlob,
   type ApiSuccessResponse,
@@ -7,12 +8,23 @@ import type {
   ApiPagination,
   BillingCycleCode,
   CustomerActivityDto,
+  CustomerBandwidthUsageDto,
   CustomerDashboardSummaryDto,
+  CustomerInvoiceDetailDto,
   CustomerInvoiceDto,
+  CustomerMonitoringAlertItemDto,
+  CustomerMonitoringHistoryDto,
+  CustomerMonitoringLatestDto,
+  CustomerMonitoringStatusDto,
+  CustomerMonitoringSummaryDto,
   CustomerProfileDto,
   CustomerServerDto,
   CustomerSessionDto,
   CustomerSubscriptionDto,
+  MonitoringAlertSeverity,
+  MonitoringAlertStatus,
+  MonitoringHistoryRange,
+  MonitoringMetricResolution,
   ProductType,
   RevealedServerCredentialDto,
   ServerStatus,
@@ -20,6 +32,10 @@ import type {
   UpgradeOptionsDto,
   UpgradeQuoteDto,
 } from "@/types/vps";
+
+export function isSessionExpiredError(err: unknown): boolean {
+  return err instanceof ApiClientError && err.status === 401;
+}
 
 export async function fetchCustomerDashboardSummary(): Promise<CustomerDashboardSummaryDto> {
   const res = await apiClient.get<
@@ -160,6 +176,18 @@ export async function downloadCustomerInvoicePdf(invoiceId: string): Promise<{
   );
 }
 
+export async function fetchCustomerInvoiceDetail(
+  invoiceId: string,
+): Promise<CustomerInvoiceDetailDto> {
+  const res = await apiClient.get<
+    ApiSuccessResponse<{ invoice: CustomerInvoiceDetailDto }>
+  >(`/customer/invoices/${encodeURIComponent(invoiceId)}`);
+  if (!res.data?.invoice) {
+    throw new Error("Invoice details unavailable");
+  }
+  return res.data.invoice;
+}
+
 export async function fetchCustomerProfile(): Promise<CustomerProfileDto> {
   const res = await apiClient.get<ApiSuccessResponse<{ profile: CustomerProfileDto }>>(
     "/customer/profile",
@@ -211,6 +239,131 @@ export async function fetchCustomerActivity(params?: {
   >(`/customer/activity${qs ? `?${qs}` : ""}`);
   if (!res.data) {
     throw new Error("Activity feed unavailable");
+  }
+  return res.data;
+}
+
+export async function fetchCustomerMonitoringSummary(options?: {
+  signal?: AbortSignal;
+}): Promise<CustomerMonitoringSummaryDto> {
+  const res = await apiClient.get<
+    ApiSuccessResponse<{ summary: CustomerMonitoringSummaryDto }>
+  >("/customer/monitoring/summary", undefined, options);
+  if (!res.data?.summary) {
+    throw new Error("Monitoring summary unavailable");
+  }
+  return res.data.summary;
+}
+
+export async function fetchCustomerServerMonitoringStatus(
+  serverId: string,
+  options?: { signal?: AbortSignal },
+): Promise<CustomerMonitoringStatusDto> {
+  const res = await apiClient.get<
+    ApiSuccessResponse<{ monitoring: CustomerMonitoringStatusDto }>
+  >(
+    `/customer/servers/${encodeURIComponent(serverId)}/monitoring`,
+    undefined,
+    options,
+  );
+  if (!res.data?.monitoring) {
+    throw new Error("Server monitoring status unavailable");
+  }
+  return res.data.monitoring;
+}
+
+export async function fetchCustomerServerLatestMetrics(
+  serverId: string,
+  options?: { signal?: AbortSignal },
+): Promise<CustomerMonitoringLatestDto> {
+  const res = await apiClient.get<ApiSuccessResponse<CustomerMonitoringLatestDto>>(
+    `/customer/servers/${encodeURIComponent(serverId)}/monitoring/latest`,
+    undefined,
+    options,
+  );
+  if (!res.data) {
+    throw new Error("Latest server metrics unavailable");
+  }
+  return res.data;
+}
+
+export async function fetchCustomerServerMetricsHistory(
+  serverId: string,
+  params?: {
+    range?: MonitoringHistoryRange;
+    resolution?: MonitoringMetricResolution;
+    limit?: number;
+  },
+  options?: { signal?: AbortSignal },
+): Promise<CustomerMonitoringHistoryDto> {
+  const search = new URLSearchParams();
+  if (params?.range) search.set("range", params.range);
+  if (params?.resolution) search.set("resolution", params.resolution);
+  if (params?.limit) search.set("limit", String(params.limit));
+  const qs = search.toString();
+  const res = await apiClient.get<ApiSuccessResponse<CustomerMonitoringHistoryDto>>(
+    `/customer/servers/${encodeURIComponent(serverId)}/monitoring/metrics${qs ? `?${qs}` : ""}`,
+    undefined,
+    options,
+  );
+  if (!res.data) {
+    throw new Error("Historical metrics unavailable");
+  }
+  return res.data;
+}
+
+export async function fetchCustomerServerBandwidth(
+  serverId: string,
+  options?: { signal?: AbortSignal },
+): Promise<CustomerBandwidthUsageDto> {
+  const res = await apiClient.get<
+    ApiSuccessResponse<{ bandwidth: CustomerBandwidthUsageDto }>
+  >(
+    `/customer/servers/${encodeURIComponent(serverId)}/monitoring/bandwidth`,
+    undefined,
+    options,
+  );
+  if (!res.data?.bandwidth) {
+    throw new Error("Bandwidth usage unavailable");
+  }
+  return res.data.bandwidth;
+}
+
+export async function fetchCustomerServerAlerts(
+  serverId: string,
+  params?: {
+    status?: MonitoringAlertStatus;
+    severity?: MonitoringAlertSeverity;
+    page?: number;
+    limit?: number;
+  },
+  options?: { signal?: AbortSignal },
+): Promise<{
+  serverId: string;
+  hostname: string;
+  items: CustomerMonitoringAlertItemDto[];
+  pagination: ApiPagination;
+}> {
+  const search = new URLSearchParams();
+  if (params?.status) search.set("status", params.status);
+  if (params?.severity) search.set("severity", params.severity);
+  if (params?.page) search.set("page", String(params.page));
+  if (params?.limit) search.set("limit", String(params.limit));
+  const qs = search.toString();
+  const res = await apiClient.get<
+    ApiSuccessResponse<{
+      serverId: string;
+      hostname: string;
+      items: CustomerMonitoringAlertItemDto[];
+      pagination: ApiPagination;
+    }>
+  >(
+    `/customer/servers/${encodeURIComponent(serverId)}/monitoring/alerts${qs ? `?${qs}` : ""}`,
+    undefined,
+    options,
+  );
+  if (!res.data) {
+    throw new Error("Server monitoring alerts unavailable");
   }
   return res.data;
 }

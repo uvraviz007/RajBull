@@ -3,18 +3,17 @@
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
-  Activity,
   ArrowLeft,
   ArrowUpRight,
   Copy,
   EyeOff,
-  Info,
   KeyRound,
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
+import { ServerMonitoringSection } from "@/components/dashboard/ServerMonitoringSection";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -40,6 +39,7 @@ import {
   fetchCustomerServerDetail,
   fetchCustomerServerUpgradeOptions,
   fetchCustomerServerUpgradeQuote,
+  isSessionExpiredError,
   revealCustomerServerCredential,
 } from "@/services/customerDashboardService";
 import type {
@@ -53,8 +53,16 @@ import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 
 export function CustomerServerDetail() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const serverId = typeof params?.id === "string" ? params.id : "";
   const { addToast } = useToast();
+
+  const redirectToLogin = useCallback(() => {
+    const returnUrl = serverId
+      ? `/dashboard/servers/${encodeURIComponent(serverId)}`
+      : "/dashboard/servers";
+    router.replace(`/login?next=${encodeURIComponent(returnUrl)}`);
+  }, [router, serverId]);
 
   const [server, setServer] = useState<CustomerServerDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,11 +106,15 @@ export function CustomerServerDetail() {
         })
         .finally(() => setLoadingUpgrades(false));
     } catch (err) {
+      if (isSessionExpiredError(err)) {
+        redirectToLogin();
+        return;
+      }
       setError(err instanceof Error ? err.message : "Unable to load server details.");
     } finally {
       setLoading(false);
     }
-  }, [serverId]);
+  }, [serverId, redirectToLogin]);
 
   useEffect(() => {
     if (!serverId) return;
@@ -130,13 +142,39 @@ export function CustomerServerDetail() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          redirectToLogin();
+          return;
+        }
         setError(err instanceof Error ? err.message : "Unable to load server details.");
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [serverId]);
+  }, [serverId, redirectToLogin]);
+
+  // Ensure transient credentials & password state never linger in memory on unmount
+  useEffect(() => {
+    return () => {
+      setRevealedCredential(null);
+      setRevealPassword("");
+    };
+  }, []);
+
+  // Automatically clear revealed credentials after 90 seconds if not manually hidden
+  useEffect(() => {
+    if (!revealedCredential) return;
+    const timeoutId = window.setTimeout(() => {
+      setRevealedCredential(null);
+      addToast({
+        variant: "info",
+        title: "Credentials hidden for security",
+        description: "Transient credential view cleared automatically after 90 seconds.",
+      });
+    }, 90_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [revealedCredential, addToast]);
 
   const handleRevealSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -154,12 +192,36 @@ export function CustomerServerDetail() {
       addToast({
         variant: "success",
         title: "One-time credentials revealed",
-        description: "Save them securely. One-time password reveal is now consumed.",
+        description: "Save them securely now. View clears automatically in 90 seconds.",
       });
       void fetchCustomerServerDetail(server.id).then(setServer).catch(() => {});
     } catch (err) {
+      if (isSessionExpiredError(err)) {
+        setRevealPassword("");
+        redirectToLogin();
+        return;
+      }
       if (err instanceof ApiClientError) {
-        setRevealError(err.message);
+        if (err.code === "RECENT_AUTH_REQUIRED") {
+          setRevealError(
+            "Security verification required: enter your account password below to authorize one-time credential reveal.",
+          );
+        } else if (err.code === "INVALID_CREDENTIALS") {
+          setRevealPassword("");
+          setRevealError("Account password is incorrect. Please re-enter your password.");
+        } else if (err.code === "CREDENTIAL_ALREADY_REVEALED") {
+          setRevealError(
+            "One-time reveal has already been consumed. Request a credential rotation from support/owner if needed.",
+          );
+        } else if (err.code === "CREDENTIAL_EXPIRED") {
+          setRevealError(
+            "Initial provisioning credentials have expired. Contact support for credential rotation.",
+          );
+        } else if (err.code === "SERVER_TERMINATED_CREDENTIAL_UNAVAILABLE") {
+          setRevealError("Credentials are unavailable because this server is terminated.");
+        } else {
+          setRevealError(err.message);
+        }
       } else {
         setRevealError("Unable to reveal credentials for this server.");
       }
@@ -180,6 +242,10 @@ export function CustomerServerDetail() {
       });
       setUpgradeQuote(quote);
     } catch (err) {
+      if (isSessionExpiredError(err)) {
+        redirectToLogin();
+        return;
+      }
       setUpgradeError(
         err instanceof Error ? err.message : "Could not calculate upgrade quote.",
       );
@@ -273,6 +339,24 @@ export function CustomerServerDetail() {
               </Button>
             </Link>
           </div>
+          {(server.status === "SUSPENDED" ||
+            server.status === "TERMINATED" ||
+            server.subscription.status === "EXPIRED") && (
+            <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3.5 py-2.5 text-xs text-[var(--text-primary)]">
+              <strong>
+                Administrative Status (
+                {server.status === "ACTIVE" && server.subscription.status === "EXPIRED"
+                  ? "SUBSCRIPTION EXPIRED"
+                  : formatStatusLabel(server.status)}
+                ):
+              </strong>{" "}
+              {server.status === "TERMINATED"
+                ? "This server has been terminated. Historical records remain read-only and one-time credentials are no longer available."
+                : server.status === "SUSPENDED"
+                  ? "This VPS is currently suspended. Contact RAJBULL VPS operations if billing or policy review is needed."
+                  : "This VPS subscription term has expired. Review Subscriptions or Invoices to check renewal status."}
+            </div>
+          )}
         </CardHeader>
       </Card>
 
@@ -451,30 +535,6 @@ export function CustomerServerDetail() {
               )}
             </CardContent>
           </Card>
-
-          {/* Monitoring Not Configured Notice (Honest Phase 8/9 boundary) */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Activity className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-                <span>Server Telemetry &amp; Controls</span>
-              </CardTitle>
-              <CardDescription>Monitoring not configured</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div
-                role="note"
-                className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-3.5 text-xs text-[var(--color-info)] sm:text-sm"
-              >
-                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  <strong>Monitoring not configured:</strong> Live CPU, memory, disk, and
-                  bandwidth telemetry as well as remote power controls are outside the current
-                  manual provisioning workflow and are scheduled for Phase 10.
-                </span>
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         {/* Subscription & Upgrade Eligibility Sidebar */}
@@ -502,6 +562,26 @@ export function CustomerServerDetail() {
                 </span>
               </div>
               <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Start Date</span>
+                <span>
+                  {server.subscription.startDate
+                    ? new Date(server.subscription.startDate).toLocaleDateString("en-IN")
+                    : "N/A"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--text-muted)]">Current Period</span>
+                <span className="text-right text-xs">
+                  {server.subscription.currentPeriodStart && server.subscription.currentPeriodEnd
+                    ? `${new Date(server.subscription.currentPeriodStart).toLocaleDateString(
+                        "en-IN",
+                      )} – ${new Date(server.subscription.currentPeriodEnd).toLocaleDateString(
+                        "en-IN",
+                      )}`
+                    : "N/A"}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">Next Renewal</span>
                 <span>
                   {server.subscription.nextRenewalDate
@@ -509,6 +589,10 @@ export function CustomerServerDetail() {
                     : "N/A"}
                 </span>
               </div>
+              <p className="border-t border-[var(--border-default)] pt-2 text-[11px] text-[var(--text-muted)]">
+                Automated card auto-debit is not enabled; renewals are handled through invoiced
+                billing cycles.
+              </p>
             </CardContent>
           </Card>
 
@@ -553,6 +637,28 @@ export function CustomerServerDetail() {
                     </select>
                   </label>
 
+                  {(() => {
+                    const targetOpt = upgradeOptions.options.find(
+                      (o) => o.planId === selectedTargetPlanId,
+                    );
+                    if (!targetOpt) return null;
+                    const cpuDelta = targetOpt.cpuCores - upgradeOptions.currentServer.cpuCores;
+                    const ramDelta = targetOpt.ramMB - upgradeOptions.currentServer.ramMB;
+                    const diskDelta = targetOpt.storageGB - upgradeOptions.currentServer.storageGB;
+                    return (
+                      <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white p-2.5 text-[11px] text-[var(--text-secondary)]">
+                        <p className="font-semibold text-[var(--text-primary)]">
+                          Resource Delta vs Current Plan
+                        </p>
+                        <p className="mt-1">
+                          {cpuDelta >= 0 ? `+${cpuDelta}` : cpuDelta} vCPU •{" "}
+                          {ramDelta >= 0 ? `+${formatRam(ramDelta)}` : formatRam(ramDelta)} RAM •{" "}
+                          {diskDelta >= 0 ? `+${diskDelta}` : diskDelta} GB Disk
+                        </p>
+                      </div>
+                    );
+                  })()}
+
                   <label className="block text-xs font-medium text-[var(--text-secondary)]">
                     <span className="mb-1 block">Target Billing Cycle</span>
                     <select
@@ -587,14 +693,35 @@ export function CustomerServerDetail() {
                   {upgradeQuote && (
                     <div className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
                       <p className="font-semibold text-[var(--color-primary)]">
-                        {upgradeQuote.targetPlan.name} ({upgradeQuote.billingCycleLabel})
+                        Non-binding Upgrade Quote: {upgradeQuote.targetPlan.name} (
+                        {upgradeQuote.billingCycleLabel})
                       </p>
-                      <p>
-                        Total with Tax:{" "}
+                      <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
+                        <span>Cycle Base</span>
+                        <span>{formatPaiseToInr(upgradeQuote.cycleBasePaise)}</span>
+                      </div>
+                      {upgradeQuote.cycleOsModifierPaise > 0 ? (
+                        <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
+                          <span>OS License Modifier</span>
+                          <span>{formatPaiseToInr(upgradeQuote.cycleOsModifierPaise)}</span>
+                        </div>
+                      ) : null}
+                      {upgradeQuote.cycleDiscountPaise > 0 ? (
+                        <div className="flex justify-between text-[11px] text-[var(--color-success)]">
+                          <span>Cycle Discount</span>
+                          <span>-{formatPaiseToInr(upgradeQuote.cycleDiscountPaise)}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
+                        <span>Estimated GST</span>
+                        <span>{formatPaiseToInr(upgradeQuote.taxPaise)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-[var(--border-default)] pt-1.5">
+                        <span className="font-semibold">Total with Tax</span>
                         <strong className="text-[var(--text-primary)]">
                           {formatPaiseToInr(upgradeQuote.cycleTotalPaise)}
                         </strong>
-                      </p>
+                      </div>
                       <p className="text-[11px] text-[var(--text-muted)]">
                         {upgradeQuote.prorationPolicyNote}
                       </p>
@@ -607,10 +734,21 @@ export function CustomerServerDetail() {
         </div>
       </div>
 
+      {/* Live Phase 10 Monitoring, Charts, Bandwidth & Alerts */}
+      <ServerMonitoringSection
+        serverId={server.id}
+        serverStatus={server.status}
+        onSessionExpired={redirectToLogin}
+      />
+
       {/* Password Re-verification Modal for Credential Reveal */}
       <Modal
         isOpen={revealModalOpen}
-        onClose={() => setRevealModalOpen(false)}
+        onClose={() => {
+          setRevealModalOpen(false);
+          setRevealPassword("");
+          setRevealError(null);
+        }}
         title="Reveal Initial Server Credentials"
         description="One-time credentials can only be revealed once unless rotated by the owner. Enter your account password if recent authentication verification is required."
       >

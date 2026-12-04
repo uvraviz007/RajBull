@@ -80,8 +80,8 @@ export function PricingCard({
           </Badge>
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
-          <Badge variant={availability.variant} size="sm">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Badge variant={availability.variant} size="sm" indicator>
             {availability.label}
           </Badge>
           {price && price.discountPaise > 0 && (

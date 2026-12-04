@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -12,11 +12,24 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { formatPaiseToInr } from "@/services/catalogService";
+import { isSessionExpiredError } from "@/services/customerDashboardService";
 import { fetchOrders } from "@/services/orderService";
 import type { ApiOrder, OrderStatus } from "@/types/vps";
 import { cn } from "@/utils/cn";
+import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 
 type StatusFilter = "ALL" | OrderStatus;
+
+const VALID_ORDER_STATUSES = new Set<string>([
+  "PENDING_PAYMENT",
+  "PAID",
+  "AWAITING_PROVISIONING",
+  "PROVISIONING",
+  "FULFILLED",
+  "ACTIVE",
+  "FAILED",
+  "CANCELLED",
+]);
 
 function getOrderStatusVariant(status: OrderStatus) {
   switch (status) {
@@ -39,8 +52,14 @@ function getOrderStatusVariant(status: OrderStatus) {
 export function OrderHistoryList() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialParam = searchParams.get("status");
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
+    initialParam && VALID_ORDER_STATUSES.has(initialParam)
+      ? (initialParam as OrderStatus)
+      : "ALL",
+  );
   const [page, setPage] = useState(1);
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -64,13 +83,17 @@ export function OrderHistoryList() {
       setTotalPages(result.pagination.totalPages);
       setError(null);
     } catch (err) {
+      if (isSessionExpiredError(err)) {
+        router.replace("/login?next=/orders");
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Unable to load your order history.",
       );
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter]);
+  }, [page, statusFilter, router]);
 
   useEffect(() => {
     if (authLoading || !user || user.role !== "CUSTOMER") return;
@@ -90,6 +113,10 @@ export function OrderHistoryList() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/orders");
+          return;
+        }
         setError(
           err instanceof Error ? err.message : "Unable to load your order history.",
         );
@@ -99,7 +126,7 @@ export function OrderHistoryList() {
     return () => {
       active = false;
     };
-  }, [authLoading, user, page, statusFilter]);
+  }, [authLoading, user, page, statusFilter, router]);
 
   if (authLoading || !user) {
     return (
@@ -229,6 +256,11 @@ export function OrderHistoryList() {
                       <Badge variant={getOrderStatusVariant(order.status)} size="sm">
                         {order.status.replace(/_/g, " ")}
                       </Badge>
+                      {order.paymentStatus && (
+                        <Badge variant={getStatusBadgeVariant(order.paymentStatus)} size="sm">
+                          Payment: {formatStatusLabel(order.paymentStatus)}
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-base font-semibold text-[var(--text-primary)]">
                       {firstItem?.planSnapshot?.name ?? "VPS Order"}
@@ -237,7 +269,8 @@ export function OrderHistoryList() {
                     <p className="text-xs text-[var(--text-muted)]">
                       {firstItem?.operatingSystemSnapshot?.name}{" "}
                       {firstItem?.operatingSystemSnapshot?.version} •{" "}
-                      {firstItem?.billingCycle} • Created{" "}
+                      {firstItem?.billingCycle}
+                      {firstItem?.hostname ? ` • Hostname: ${firstItem.hostname}` : ""} • Created{" "}
                       {new Date(order.createdAt).toLocaleString("en-IN")}
                     </p>
                   </div>
@@ -251,11 +284,11 @@ export function OrderHistoryList() {
                     </div>
                     <Link href={`/orders/${order.id}`}>
                       <Button
-                        variant="secondary"
+                        variant={order.status === "PENDING_PAYMENT" ? "primary" : "secondary"}
                         size="sm"
                         rightIcon={<ArrowRight className="h-4 w-4" />}
                       >
-                        Details
+                        {order.status === "PENDING_PAYMENT" ? "Complete Payment" : "Details"}
                       </Button>
                     </Link>
                   </div>

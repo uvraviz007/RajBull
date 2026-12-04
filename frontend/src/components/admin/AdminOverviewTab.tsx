@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Activity,
+  AlertTriangle,
   Clock,
   CreditCard,
+  Layers,
   RefreshCw,
   Server,
   ShoppingBag,
@@ -21,9 +24,16 @@ import {
 } from "@/components/ui/Card";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { fetchAdminDashboardSummary } from "@/services/adminPortalService";
+import {
+  fetchAdminDashboardSummary,
+  fetchAdminProvisioningSummary,
+  isAdminAuthError,
+} from "@/services/adminPortalService";
 import { formatPaiseToInr } from "@/services/catalogService";
-import type { AdminDashboardSummaryDto } from "@/types/vps";
+import type {
+  AdminDashboardSummaryDto,
+  AdminProvisioningSummaryDto,
+} from "@/types/vps";
 import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
 
 export interface AdminOverviewTabProps {
@@ -31,22 +41,33 @@ export interface AdminOverviewTabProps {
 }
 
 export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
+  const router = useRouter();
   const [summary, setSummary] = useState<AdminDashboardSummaryDto | null>(null);
+  const [provSummary, setProvSummary] =
+    useState<AdminProvisioningSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void fetchAdminDashboardSummary()
-      .then((data) => {
+    void Promise.all([
+      fetchAdminDashboardSummary(),
+      fetchAdminProvisioningSummary().catch(() => null),
+    ])
+      .then(([dashData, provData]) => {
         if (!active) return;
-        setSummary(data);
+        setSummary(dashData);
+        setProvSummary(provData);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
+        if (isAdminAuthError(err)) {
+          router.replace("/admin/login");
+          return;
+        }
         setError(
           err instanceof Error ? err.message : "Unable to load admin dashboard summary.",
         );
@@ -55,7 +76,7 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, router]);
 
   if (loading) {
     return (
@@ -95,7 +116,8 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
 
   return (
     <div className="space-y-6">
-      {summary.totals.ordersAwaitingProvisioning > 0 && (
+      {(summary.totals.ordersAwaitingProvisioning > 0 ||
+        (provSummary?.failedProvisioningOrders ?? 0) > 0) && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning)]"
@@ -104,8 +126,12 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
             <Clock className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
               <strong>{summary.totals.ordersAwaitingProvisioning}</strong> paid order
-              {summary.totals.ordersAwaitingProvisioning === 1 ? " is" : "s are"} awaiting manual
-              VPS provisioning.
+              {summary.totals.ordersAwaitingProvisioning === 1 ? " is" : "s are"} awaiting
+              manual VPS provisioning
+              {provSummary && provSummary.failedProvisioningOrders > 0
+                ? ` • ${provSummary.failedProvisioningOrders} failed provisioning attempt(s) require review`
+                : ""}
+              .
             </span>
           </div>
           <Button
@@ -133,7 +159,9 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
               {formatPaiseToInr(summary.totals.capturedRevenuePaise)}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {summary.totals.capturedPaymentCount} captured • {summary.totals.failedPaymentCount} failed
+              {summary.totals.capturedPaymentCount} captured • Pending:{" "}
+              {formatPaiseToInr(summary.totals.pendingPaymentAmountPaise)} (
+              {summary.totals.pendingPaymentAttemptCount})
             </p>
           </CardContent>
         </Card>
@@ -150,7 +178,8 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
               {summary.totals.totalServers}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {summary.totals.activeServers} active • {summary.totals.suspendedServers} suspended
+              {summary.totals.activeServers} active • {summary.totals.suspendedServers}{" "}
+              suspended • {summary.totals.expiredServers} expired
             </p>
           </CardContent>
         </Card>
@@ -168,7 +197,8 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {summary.totals.pendingPaymentOrders} unpaid •{" "}
-              {summary.totals.ordersAwaitingProvisioning} queue
+              {summary.totals.ordersAwaitingProvisioning} queue •{" "}
+              {provSummary?.failedProvisioningOrders ?? 0} failed
             </p>
           </CardContent>
         </Card>
@@ -177,7 +207,7 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Customers
+                Customers &amp; Catalog
               </span>
               <Users className="h-4 w-4 text-[var(--color-secondary)]" aria-hidden="true" />
             </div>
@@ -185,11 +215,74 @@ export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
               {summary.totals.totalCustomers}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {summary.totals.activeCustomers} active accounts
+              {summary.totals.activeCustomers} active • Plans: {summary.totals.activeLinuxPlans}{" "}
+              Linux / {summary.totals.activeWindowsPlans} Win
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Monitoring & Alert Health Summary */}
+      {summary.monitoring && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+              <div>
+                <CardTitle>Infrastructure Monitoring &amp; Alerts</CardTitle>
+                <CardDescription>
+                  Telemetry connectivity across monitored VPS servers (window:{" "}
+                  {new Date(summary.period.startDate).toLocaleDateString("en-IN")} –{" "}
+                  {new Date(summary.period.endDate).toLocaleDateString("en-IN")})
+                </CardDescription>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateTab("monitoring")}
+            >
+              Open Monitoring Console
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <span className="text-[var(--text-muted)]">Healthy</span>
+              <p className="mt-1 text-xl font-bold text-[var(--color-success)]">
+                {summary.monitoring.healthyServers}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <span className="text-[var(--text-muted)]">Waiting Report</span>
+              <p className="mt-1 text-xl font-bold text-[var(--color-primary)]">
+                {summary.monitoring.waitingForFirstReport}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <span className="text-[var(--text-muted)]">Stale</span>
+              <p className="mt-1 text-xl font-bold text-[var(--color-warning)]">
+                {summary.monitoring.staleServers}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <span className="text-[var(--text-muted)]">Unreachable</span>
+              <p className="mt-1 text-xl font-bold text-[var(--color-error)]">
+                {summary.monitoring.unreachableServers}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <span className="text-[var(--text-muted)]">Unresolved Alerts</span>
+              <p className="mt-1 flex items-center gap-1.5 text-xl font-bold text-[var(--color-error)]">
+                {summary.monitoring.unresolvedAlerts}
+                {summary.monitoring.unresolvedAlerts > 0 && (
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Recent Orders & Payments */}
       <div className="grid gap-6 lg:grid-cols-2">

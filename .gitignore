@@ -68,6 +68,7 @@ kubeconfig*
 backups/
 dumps/
 *.sql
+!backend/prisma/migrations/**/*.sql
 *.sql.gz
 *.dump
 *.bak

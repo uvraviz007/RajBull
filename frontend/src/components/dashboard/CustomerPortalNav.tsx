@@ -29,7 +29,7 @@ export function CustomerPortalNav() {
   return (
     <nav
       aria-label="Customer portal navigation"
-      className="flex flex-wrap gap-2 rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-xs)]"
+      className="flex flex-nowrap gap-2 overflow-x-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-xs)] sm:flex-wrap sm:overflow-visible"
     >
       {PORTAL_LINKS.map((item) => {
         const Icon = item.icon;
@@ -42,7 +42,7 @@ export function CustomerPortalNav() {
             key={item.href}
             href={item.href}
             className={cn(
-              "inline-flex items-center gap-2 rounded-[var(--radius-lg)] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm",
+              "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-lg)] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm",
               active
                 ? "bg-[var(--color-primary)] text-white shadow-[var(--shadow-xs)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",

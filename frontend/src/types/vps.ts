@@ -315,6 +315,46 @@ export interface VerifyPaymentResultDto {
   payment?: CustomerPaymentDto;
 }
 
+export type MonitoringStatus =
+  | "NOT_CONFIGURED"
+  | "ENABLED"
+  | "DISABLED"
+  | "UNREACHABLE"
+  | "ERROR";
+
+export type MonitoringHealthState =
+  | "NOT_CONFIGURED"
+  | "WAITING_FOR_FIRST_REPORT"
+  | "HEALTHY"
+  | "STALE"
+  | "UNREACHABLE"
+  | "DISABLED"
+  | "ERROR";
+
+export type MonitoringAlertType =
+  | "CPU_HIGH"
+  | "RAM_HIGH"
+  | "DISK_HIGH"
+  | "BANDWIDTH_HIGH"
+  | "SERVER_STALE"
+  | "SERVER_UNREACHABLE"
+  | "TELEMETRY_ERROR";
+
+export type MonitoringAlertSeverity = "INFO" | "WARNING" | "CRITICAL";
+
+export type MonitoringAlertStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+
+export type MonitoringHistoryRange = "1h" | "6h" | "24h" | "7d" | "30d" | "90d";
+
+export type MonitoringMetricResolution = "raw" | "5m" | "1h" | "1d";
+
+export interface CustomerServerMonitoringSummaryBadgeDto {
+  isConfigured: boolean;
+  isEnabled: boolean;
+  monitoringState: MonitoringHealthState;
+  latestObservedAt: string | null;
+}
+
 export interface CustomerServerDto {
   id: string;
   displayName: string;
@@ -323,6 +363,8 @@ export interface CustomerServerDto {
   region: string | null;
   status: ServerStatus;
   provisioningStatus: OrderStatus;
+  monitoringStatus?: MonitoringStatus;
+  monitoringSummary?: CustomerServerMonitoringSummaryBadgeDto;
   plan: {
     id: string;
     name: string;
@@ -421,9 +463,15 @@ export interface CustomerDashboardSummaryDto {
     total: number;
     active: number;
     suspended: number;
-    pendingOrProvisioning: number;
-    terminated: number;
     expired: number;
+    pendingOrProvisioning?: number;
+    terminated?: number;
+  };
+  monitoring?: {
+    configuredServers: number;
+    healthyServers: number;
+    staleOrUnreachableServers: number;
+    unresolvedAlerts: number;
   };
   subscriptions: {
     total: number;
@@ -547,6 +595,204 @@ export interface CustomerInvoiceDto {
   };
 }
 
+export interface CustomerInvoiceDetailDto extends CustomerInvoiceDto {
+  notes?: string | null;
+  billingCustomer: {
+    fullName?: string;
+    email?: string;
+    companyName?: string | null;
+    phoneNumber?: string | null;
+  };
+  issuerBusiness: {
+    legalName?: string;
+    brandName?: string;
+    address?: string;
+    email?: string;
+    gstin?: string | null;
+    gstRegistered?: boolean;
+  };
+  taxRateBps: number | null;
+  order: {
+    id: string;
+    orderNumber: string;
+    status: OrderStatus;
+    paymentStatus?: PaymentStatus;
+    hostname: string | null;
+    billingCycle: BillingCycleCode | null;
+    createdAt: string;
+    items: Array<{
+      id: string;
+      planName: string;
+      productType: ProductType;
+      operatingSystemName: string;
+      billingCycle: BillingCycleCode;
+      quantity: number;
+      unitBasePaise: number;
+      osModifierPaise: number;
+      discountPaise: number;
+      lineTotalPaise: number;
+    }>;
+  };
+  paymentReference: {
+    transactionReference: string;
+    paymentMethod: string | null;
+    capturedAt: string | null;
+  } | null;
+}
+
+export interface CustomerMonitoringStatusDto {
+  serverId: string;
+  hostname: string;
+  displayName: string;
+  serverStatus: ServerStatus;
+  isConfigured: boolean;
+  isEnabled: boolean;
+  monitoringState: MonitoringHealthState;
+  latestObservedAt: string | null;
+  telemetryAgeSeconds: number | null;
+  isStale: boolean;
+  isUnreachable: boolean;
+  legacyMonitoringStatus: MonitoringStatus;
+  reportingIntervalSeconds: number | null;
+  staleThresholdSeconds?: number;
+  unreachableThresholdSeconds?: number;
+  openAlertsCount: number;
+}
+
+export interface CustomerMonitoringMetricSampleDto {
+  id: string;
+  source: string;
+  observedAt: string;
+  receivedAt: string;
+  bootId: string | null;
+  cpuUsagePercent: number;
+  memoryUsedBytes: string;
+  memoryTotalBytes: string | null;
+  memoryUsagePercent: number | null;
+  ramUsedMB: number;
+  diskUsedBytes: string;
+  diskTotalBytes: string | null;
+  diskUsagePercent: number | null;
+  networkReceivedBytes: string;
+  networkTransmittedBytes: string;
+  networkRxDeltaBytes: string;
+  networkTxDeltaBytes: string;
+  uptimeSeconds: string | null;
+  extraMetrics: Record<string, unknown> | null;
+}
+
+export interface CustomerMonitoringAlertItemDto {
+  id: string;
+  alertType: MonitoringAlertType;
+  severity: MonitoringAlertSeverity;
+  status: MonitoringAlertStatus;
+  title: string;
+  message: string;
+  metricValue: number | null;
+  thresholdValue: number | null;
+  unit: string | null;
+  triggeredAt: string;
+  lastObservedAt: string;
+  acknowledgedAt?: string | null;
+  resolvedAt?: string | null;
+  resolutionReason?: string | null;
+}
+
+export interface CustomerMonitoringLatestDto {
+  serverId: string;
+  hostname: string;
+  serverStatus: ServerStatus;
+  isConfigured: boolean;
+  monitoringState: MonitoringHealthState;
+  latestObservedAt: string | null;
+  telemetryAgeSeconds: number | null;
+  isStale: boolean;
+  isUnreachable: boolean;
+  metrics: CustomerMonitoringMetricSampleDto | null;
+  activeAlerts: CustomerMonitoringAlertItemDto[];
+}
+
+export interface CustomerMonitoringHistoryPointDto {
+  timestamp: string;
+  sampleCount: number;
+  cpuAvgPercent: number | null;
+  cpuMaxPercent: number | null;
+  memoryAvgPercent: number | null;
+  memoryMaxPercent: number | null;
+  diskAvgPercent: number | null;
+  diskMaxPercent: number | null;
+  networkRxDeltaBytes: string;
+  networkTxDeltaBytes: string;
+  uptimeSeconds: string | null;
+}
+
+export interface CustomerMonitoringHistoryDto {
+  serverId: string;
+  hostname: string;
+  monitoringState: MonitoringHealthState;
+  resolution: MonitoringMetricResolution;
+  startDate: string;
+  endDate: string;
+  pointCount: number;
+  summary: {
+    sampleCount: number;
+    avgCpuPercent: number | null;
+    maxCpuPercent: number | null;
+    avgMemoryPercent: number | null;
+    maxMemoryPercent: number | null;
+  };
+  points: CustomerMonitoringHistoryPointDto[];
+}
+
+export interface CustomerBandwidthUsageDto {
+  serverId: string;
+  hostname: string;
+  measurementUnitStandard: string;
+  monitoringState: MonitoringHealthState;
+  currentPeriod: {
+    periodStart: string | null;
+    periodEnd: string | null;
+    rxBytes: string;
+    txBytes: string;
+    totalBytes: string;
+    allowanceBytes: string | null;
+    remainingBytes: string | null;
+    overageBytes: string;
+    usagePercent: number | null;
+    lastSampleObservedAt: string | null;
+  };
+  history: Array<{
+    id: string;
+    periodStart: string;
+    periodEnd: string;
+    rxBytes: string;
+    txBytes: string;
+    totalBytes: string;
+    allowanceBytes: string | null;
+    usagePercent: number | null;
+  }>;
+}
+
+export interface CustomerMonitoringSummaryDto {
+  totalServers: number;
+  monitoredServersCount: number;
+  countsByState: Record<MonitoringHealthState, number>;
+  openAlerts: {
+    total: number;
+    critical: number;
+    warning: number;
+    info: number;
+  };
+  servers: Array<{
+    serverId: string;
+    hostname: string;
+    displayName: string;
+    serverStatus: ServerStatus;
+    monitoringState: MonitoringHealthState;
+    latestObservedAt: string | null;
+  }>;
+}
+
 export interface CustomerProfileDto {
   id: string;
   fullName: string;
@@ -665,6 +911,13 @@ export interface AdminDashboardSummaryDto {
     pendingPaymentAmountPaise: number;
     failedPaymentCount: number;
   };
+  monitoring?: {
+    healthyServers: number;
+    staleServers: number;
+    unreachableServers: number;
+    waitingForFirstReport: number;
+    unresolvedAlerts: number;
+  };
   recentOrders: Array<{
     id: string;
     orderNumber: string;
@@ -684,7 +937,7 @@ export interface AdminDashboardSummaryDto {
     status: PaymentStatus;
     capturedAt: string | null;
     createdAt: string;
-    order: { id: string; orderNumber: string };
+    order: { id: string; orderNumber: string; status?: OrderStatus };
     customer: { id: string; fullName: string; email: string };
   }>;
   recentAdminActivity: AdminAuditLogDto[];
@@ -809,6 +1062,13 @@ export interface AdminServerDto {
   productType: ProductType;
   status: ServerStatus;
   monitoringStatus: string;
+  monitoringSummary?: {
+    isEnabled: boolean;
+    monitoringState: MonitoringHealthState;
+    source: string | null;
+    latestObservedAt: string | null;
+    reportingIntervalSeconds: number | null;
+  };
   specs: {
     cpuCores: number;
     ramMB: number;
@@ -937,4 +1197,402 @@ export interface AdminSettingsDto {
   defaultDisplayTimezone: string | null;
   publicWebsiteUrl: string | null;
   updatedAt?: string;
+}
+
+export interface AdminServersSummaryDto {
+  totalServers: number;
+  activeServers: number;
+  suspendedServers: number;
+  pendingServers: number;
+  provisioningServers: number;
+  terminatedServers: number;
+  failedServers: number;
+  expiredServers: number;
+  countsByStatus: Record<ServerStatus, number>;
+  byProductType: Record<ProductType, number>;
+  byMonitoringStatus: Record<string, number>;
+}
+
+export interface AdminOrdersSummaryDto {
+  totalOrders: number;
+  totalOrderValuePaise: number;
+  countsByStatus: Record<OrderStatus, number>;
+  byProductType?: Array<{ productType: ProductType; ordersCount: number; unitsCount: number }>;
+  byBillingCycle?: Array<{ billingCycle: BillingCycleCode; ordersCount: number; unitsCount: number }>;
+}
+
+export interface AdminOrderListItemDto {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  subtotalPaise: number;
+  taxPaise: number;
+  taxRateBps: number;
+  discountPaise: number;
+  totalPaise: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt: string | null;
+  customer: { id: string; fullName: string; email: string; status?: string };
+  provisioningStatus: {
+    totalUnits: number;
+    provisionedServers: number;
+    activeServers: number;
+    pendingUnits: number;
+  };
+  items: Array<{
+    id: string;
+    planId: string;
+    productType: ProductType;
+    operatingSystemId: string;
+    billingCycle: BillingCycleCode;
+    hostname: string | null;
+    quantity: number;
+    unitPricePaise: number;
+    osPricePaise: number;
+    discountPaise: number;
+    totalPricePaise: number;
+    planSnapshot: Record<string, unknown>;
+    operatingSystemSnapshot: Record<string, unknown>;
+  }>;
+  payments: Array<{
+    id: string;
+    providerOrderId: string;
+    providerPaymentId: string | null;
+    amountPaise: number;
+    verifiedAmountPaise: number | null;
+    currency: string;
+    status: PaymentStatus;
+    paymentMethod: string | null;
+    capturedAt: string | null;
+    createdAt: string;
+  }>;
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+    totalPaise: number;
+    issuedAt: string | null;
+  } | null;
+}
+
+export interface AdminPaymentsSummaryDto {
+  currency: string;
+  totalCapturedPayments: number;
+  totalCapturedAmountPaise: number;
+  refundedPaymentsCount: number;
+  refundedAmountPaise: number;
+  pendingPaymentAttempts: number;
+  authorizedPaymentAttempts: number;
+  failedPaymentAttempts: number;
+  needsReconciliationCount: number;
+  countsByStatus: Record<PaymentStatus, number>;
+}
+
+export interface AdminPaymentDetailDto {
+  id: string;
+  provider: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  receipt: string | null;
+  amountPaise: number;
+  verifiedAmountPaise: number | null;
+  currency: string;
+  status: PaymentStatus;
+  paymentMethod: string | null;
+  failureCode: string | null;
+  failureReason: string | null;
+  needsReconciliation: boolean;
+  authorizedAt: string | null;
+  verifiedAt: string | null;
+  capturedAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  order?: { id: string; orderNumber: string; status: OrderStatus; totalPaise?: number };
+  customer?: { id: string; fullName: string; email: string };
+}
+
+export interface AdminInvoiceDetailDto {
+  id: string;
+  invoiceNumber: string;
+  status: string;
+  subtotalPaise: number;
+  taxPaise: number;
+  discountPaise: number;
+  totalPaise: number;
+  currency: string;
+  issuedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customer?: { id: string; fullName: string; email: string; status?: string };
+  order?: {
+    id: string;
+    orderNumber: string;
+    status: OrderStatus;
+    taxRateBps: number;
+    createdAt: string;
+    items: Array<{
+      id: string;
+      billingCycle: BillingCycleCode;
+      quantity: number;
+      hostname: string | null;
+      unitPricePaise: number;
+      osPricePaise: number;
+      discountPaise: number;
+      totalPricePaise: number;
+      planSnapshot: Record<string, unknown>;
+      operatingSystemSnapshot: Record<string, unknown>;
+    }>;
+    payments: Array<{
+      id: string;
+      provider: string;
+      providerOrderId: string;
+      providerPaymentId: string | null;
+      amountPaise: number;
+      verifiedAmountPaise: number | null;
+      currency: string;
+      status: PaymentStatus;
+      capturedAt: string | null;
+    }>;
+  };
+}
+
+export type AnalyticsGranularity = "daily" | "weekly" | "monthly";
+
+export interface AdminRevenueAnalyticsDto {
+  granularity: AnalyticsGranularity;
+  currency: string;
+  range: { startDate: string; endDate: string };
+  totals: { capturedRevenuePaise: number; capturedPaymentsCount: number };
+  series: Array<{
+    bucketStart: string;
+    capturedRevenuePaise: number;
+    capturedPaymentsCount: number;
+  }>;
+}
+
+export interface AdminCustomerAnalyticsDto {
+  granularity: AnalyticsGranularity;
+  range: { startDate: string; endDate: string };
+  totals: {
+    totalCustomers: number;
+    activeCustomers: number;
+    verifiedCustomers: number;
+  };
+  periodTotals: {
+    newCustomersCount: number;
+    verifiedRegistrationsCount: number;
+  };
+  series: Array<{
+    bucketStart: string;
+    registrationsCount: number;
+    verifiedRegistrationsCount: number;
+  }>;
+}
+
+export interface AdminOrderAnalyticsDto {
+  granularity: AnalyticsGranularity;
+  currency: string;
+  range: { startDate: string; endDate: string };
+  totals: {
+    ordersCount: number;
+    totalOrderValuePaise: number;
+    countsByStatus: Record<OrderStatus, number>;
+    productTypeDistribution: Record<
+      ProductType,
+      { ordersCount: number; unitsCount: number; itemSubtotalPaise: number }
+    >;
+  };
+  series: Array<{
+    bucketStart: string;
+    ordersCount: number;
+    totalOrderValuePaise: number;
+    cancelledCount: number;
+    paidOrFulfilledCount: number;
+  }>;
+}
+
+export interface AdminPlanAnalyticsDto {
+  currency: string;
+  range: { startDate: string; endDate: string };
+  plans: Array<{
+    planId: string;
+    name: string;
+    slug: string;
+    productType: ProductType;
+    isActive: boolean;
+    totalOrdersCount: number;
+    nonCancelledOrdersCount: number;
+    totalUnits: number;
+    nonCancelledOrderValuePaise: number;
+  }>;
+}
+
+export interface AdminPaymentAnalyticsDto {
+  granularity: AnalyticsGranularity;
+  currency: string;
+  range: { startDate: string; endDate: string };
+  totals: {
+    totalAttemptsCount: number;
+    capturedCount: number;
+    failedCount: number;
+    pendingOrAuthorizedCount: number;
+    refundedCount: number;
+    capturedAmountPaise: number;
+    successRatePercent: number;
+    successRateDefinition: {
+      formula: string;
+      numerator: string;
+      denominator: string;
+      numeratorCount: number;
+      denominatorCount: number;
+    };
+  };
+  series: Array<{
+    bucketStart: string;
+    totalAttemptsCount: number;
+    capturedCount: number;
+    failedCount: number;
+    pendingOrAuthorizedCount: number;
+    refundedCount: number;
+    capturedAmountPaise: number;
+  }>;
+}
+
+export interface AdminMonitoringOverviewDto {
+  fleetCounts: {
+    totalNonTerminatedServers: number;
+    activeServers: number;
+    monitoredConfiguredServers: number;
+    countsByState: Record<MonitoringHealthState, number>;
+  };
+  utilizationAverages: {
+    sampledMonitoredServers: number;
+    avgCpuPercent: number | null;
+    avgMemoryPercent: number | null;
+    avgDiskPercent: number | null;
+  };
+  alertsSummary: {
+    totalUnresolved: number;
+    bySeverity: Record<MonitoringAlertSeverity, number>;
+    byType: Partial<Record<MonitoringAlertType, number>>;
+  };
+  backgroundJobs: Array<{
+    jobName: string;
+    holderId: string;
+    expiresAt: string;
+    lastSucceededAt: string | null;
+    lastFailedAt: string | null;
+    lastError: string | null;
+  }>;
+}
+
+export interface AdminFleetMonitoringItemDto {
+  serverId: string;
+  hostname: string;
+  displayName: string;
+  serverStatus: ServerStatus;
+  region: string | null;
+  customer: { id: string; fullName: string; email: string };
+  provider: { id: string; name: string; providerType: string } | null;
+  monitoringState: MonitoringHealthState;
+  legacyMonitoringStatus: MonitoringStatus;
+  isEnabled: boolean;
+  latestObservedAt: string | null;
+  openAlertsCount: number;
+  latestMetrics: CustomerMonitoringMetricSampleDto | null;
+}
+
+export interface AdminServerMonitoringConfigDto {
+  serverId: string;
+  isEnabled: boolean;
+  source: string;
+  monitoringState: MonitoringHealthState;
+  legacyMonitoringStatus: MonitoringStatus;
+  reportingIntervalSeconds: number;
+  staleThresholdSeconds: number;
+  unreachableThresholdSeconds: number;
+  bandwidthLimitBytes: string | null;
+  latestObservedAt: string | null;
+  latestBootId: string | null;
+  lastErrorMessage: string | null;
+  enabledAt: string | null;
+  disabledAt: string | null;
+  activeCredential: {
+    id: string;
+    credentialIdentifier: string;
+    isActive: boolean;
+    lastUsedAt: string | null;
+    expiresAt: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface AdminServerMonitoringDetailDto {
+  server: {
+    id: string;
+    hostname: string;
+    displayName: string;
+    status: ServerStatus;
+    region: string | null;
+    providerServerId: string | null;
+    customer: { id: string; fullName: string; email: string };
+    provider: { id: string; name: string; providerType: string } | null;
+  };
+  monitoring: {
+    isConfigured: boolean;
+    isEnabled: boolean;
+    source: string;
+    monitoringState: MonitoringHealthState;
+    legacyMonitoringStatus: MonitoringStatus;
+    reportingIntervalSeconds: number | null;
+    staleThresholdSeconds: number | null;
+    unreachableThresholdSeconds: number | null;
+    latestObservedAt: string | null;
+    latestBootId: string | null;
+    lastErrorMessage: string | null;
+    activeCredential: {
+      id: string;
+      credentialIdentifier: string;
+      lastUsedAt: string | null;
+      expiresAt: string | null;
+      createdAt: string;
+    } | null;
+  };
+  latestMetrics: CustomerMonitoringMetricSampleDto | null;
+  activeAlerts: Array<
+    CustomerMonitoringAlertItemDto & {
+      acknowledgementNote?: string | null;
+    }
+  >;
+}
+
+export interface AdminMonitoringAlertListItemDto extends CustomerMonitoringAlertItemDto {
+  serverId: string;
+  server: {
+    id: string;
+    hostname: string;
+    displayName: string;
+    status: ServerStatus;
+    user: { id: string; fullName: string; email: string };
+  };
+  acknowledgedBy: { id: string; fullName: string; email: string } | null;
+  acknowledgementNote: string | null;
+}
+
+export interface AdminProviderMonitoringSummaryDto {
+  scope: string;
+  providers: Array<{
+    providerId: string;
+    providerName: string;
+    providerType: string;
+    isActive: boolean;
+    upstreamAdapterStatus: string;
+    managedNonTerminatedServers: number;
+    activeServers: number;
+    stateCounts: Record<MonitoringHealthState, number>;
+    openAlertsCount: number;
+  }>;
 }

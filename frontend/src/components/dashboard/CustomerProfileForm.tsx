@@ -2,7 +2,9 @@
 
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
-import { CheckCircle2, RefreshCw, Save } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -20,11 +22,13 @@ import { useAuth } from "@/context/AuthContext";
 import { ApiClientError } from "@/lib/apiClient";
 import {
   fetchCustomerProfile,
+  isSessionExpiredError,
   updateCustomerProfile,
 } from "@/services/customerDashboardService";
 import type { CustomerProfileDto } from "@/types/vps";
 
 export function CustomerProfileForm() {
+  const router = useRouter();
   const { refreshUser } = useAuth();
   const { addToast } = useToast();
 
@@ -51,27 +55,43 @@ export function CustomerProfileForm() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard/profile");
+          return;
+        }
         setError(err instanceof Error ? err.message : "Unable to load profile.");
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, router]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
-    if (fullName.trim().length < 2) {
-      setError("Full name must be at least 2 characters.");
+    const trimmedName = fullName.trim();
+    const trimmedPhone = phoneNumber.trim();
+    const trimmedCompany = companyName.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      setError("Full name must be between 2 and 120 characters.");
+      return;
+    }
+    if (trimmedPhone && (trimmedPhone.length < 7 || trimmedPhone.length > 30)) {
+      setError("Phone number must be between 7 and 30 characters.");
+      return;
+    }
+    if (trimmedCompany.length > 150) {
+      setError("Company name must not exceed 150 characters.");
       return;
     }
     setSaving(true);
     try {
       const updated = await updateCustomerProfile({
-        fullName: fullName.trim(),
-        phoneNumber: phoneNumber.trim() || null,
-        companyName: companyName.trim() || null,
+        fullName: trimmedName,
+        phoneNumber: trimmedPhone || null,
+        companyName: trimmedCompany || null,
       });
       setProfile(updated);
       await refreshUser();
@@ -81,6 +101,10 @@ export function CustomerProfileForm() {
         description: "Your customer profile details have been saved.",
       });
     } catch (err) {
+      if (isSessionExpiredError(err)) {
+        router.replace("/login?next=/dashboard/profile");
+        return;
+      }
       setError(err instanceof ApiClientError ? err.message : "Could not save profile.");
     } finally {
       setSaving(false);
@@ -127,10 +151,14 @@ export function CustomerProfileForm() {
         <CardContent className="space-y-5">
           {error && <ErrorMessage title="Update failed" message={error} />}
 
-          <dl className="grid gap-4 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] p-4 text-sm sm:grid-cols-3">
+          <dl className="grid gap-4 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="text-xs text-[var(--text-muted)]">Email Address</dt>
               <dd className="mt-1 font-semibold text-[var(--text-primary)]">{profile.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--text-muted)]">Account Role</dt>
+              <dd className="mt-1 font-semibold text-[var(--text-primary)]">{profile.role}</dd>
             </div>
             <div>
               <dt className="text-xs text-[var(--text-muted)]">Account Status</dt>
@@ -148,6 +176,16 @@ export function CustomerProfileForm() {
               </dd>
             </div>
           </dl>
+
+          <p className="text-xs text-[var(--text-muted)]">
+            Account email and role remain locked for billing and audit integrity. To change your
+            password or manage active login sessions, visit{" "}
+            <Link href="/dashboard/security" className="font-semibold text-[var(--color-primary)] underline">
+              <ShieldCheck className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+              Security &amp; Sessions
+            </Link>
+            .
+          </p>
 
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <Input

@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function ServerDetailGate() {
-  await requireServerCustomer("/dashboard/servers");
+async function ServerDetailGate({ id }: { id: string }) {
+  await requireServerCustomer(`/dashboard/servers/${encodeURIComponent(id)}`);
   return (
     <div className="space-y-6">
       <CustomerPortalNav />
@@ -23,7 +23,13 @@ async function ServerDetailGate() {
   );
 }
 
-export default function DashboardServerDetailPage() {
+export default async function DashboardServerDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
   return (
     <section className="py-12 sm:py-16">
       <Container>
@@ -36,7 +42,7 @@ export default function DashboardServerDetailPage() {
           className="mb-6"
         />
         <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-          <ServerDetailGate />
+          <ServerDetailGate id={id} />
         </Suspense>
       </Container>
     </section>

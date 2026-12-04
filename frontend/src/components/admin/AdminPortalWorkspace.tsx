@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Activity,
   BarChart3,
   LayoutDashboard,
   Layers,
@@ -14,6 +15,7 @@ import {
 import { AdminAnalyticsTab } from "@/components/admin/AdminAnalyticsTab";
 import { AdminCatalogTab } from "@/components/admin/AdminCatalogTab";
 import { AdminCustomersTab } from "@/components/admin/AdminCustomersTab";
+import { AdminMonitoringTab } from "@/components/admin/AdminMonitoringTab";
 import { AdminOrdersBillingTab } from "@/components/admin/AdminOrdersBillingTab";
 import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
 import { AdminProvisioningTab } from "@/components/admin/AdminProvisioningTab";
@@ -27,6 +29,7 @@ type AdminTabId =
   | "overview"
   | "provisioning"
   | "servers"
+  | "monitoring"
   | "customers"
   | "billing"
   | "catalog"
@@ -41,10 +44,11 @@ const ADMIN_TABS: Array<{
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "provisioning", label: "Provisioning Queue", icon: Wrench },
   { id: "servers", label: "Servers", icon: Server },
+  { id: "monitoring", label: "Monitoring & Alerts", icon: Activity },
   { id: "customers", label: "Customers", icon: Users },
   { id: "billing", label: "Orders & Billing", icon: Receipt },
   { id: "catalog", label: "Plans & Providers", icon: Layers },
-  { id: "analytics", label: "Revenue", icon: BarChart3 },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "settings", label: "Settings & Security", icon: Settings },
 ];
 
@@ -76,7 +80,7 @@ export function AdminPortalWorkspace({ owner }: AdminPortalWorkspaceProps) {
       <div
         role="tablist"
         aria-label="Owner portal sections"
-        className="flex flex-wrap gap-2 rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-xs)]"
+        className="flex flex-nowrap gap-2 overflow-x-auto rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-xs)] sm:flex-wrap sm:overflow-visible"
       >
         {ADMIN_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -89,7 +93,7 @@ export function AdminPortalWorkspace({ owner }: AdminPortalWorkspaceProps) {
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "inline-flex items-center gap-2 rounded-[var(--radius-lg)] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm cursor-pointer",
+                "inline-flex shrink-0 whitespace-nowrap items-center gap-2 rounded-[var(--radius-lg)] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm cursor-pointer",
                 isActive
                   ? "bg-[var(--color-primary)] text-white shadow-[var(--shadow-xs)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",
@@ -107,6 +111,7 @@ export function AdminPortalWorkspace({ owner }: AdminPortalWorkspaceProps) {
       )}
       {activeTab === "provisioning" && <AdminProvisioningTab />}
       {activeTab === "servers" && <AdminServersTab />}
+      {activeTab === "monitoring" && <AdminMonitoringTab />}
       {activeTab === "customers" && <AdminCustomersTab />}
       {activeTab === "billing" && <AdminOrdersBillingTab />}
       {activeTab === "catalog" && <AdminCatalogTab />}

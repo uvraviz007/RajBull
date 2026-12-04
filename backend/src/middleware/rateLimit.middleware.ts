@@ -30,6 +30,15 @@ function getStore(name: string): Map<string, RateLimitEntry> {
   return store;
 }
 
+function pruneExpiredEntries(store: Map<string, RateLimitEntry>, now: number): void {
+  if (store.size <= 1000) return;
+  for (const [entryKey, entry] of store.entries()) {
+    if (entry.resetAt <= now) {
+      store.delete(entryKey);
+    }
+  }
+}
+
 function getNormalizedEmailFromBody(req: Request): string {
   const body = req.body as Record<string, unknown> | undefined;
   if (body && typeof body.email === 'string') {
@@ -43,6 +52,7 @@ export function createRateLimiter(options: RateLimiterOptions) {
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
+    pruneExpiredEntries(store, now);
     const key = options.keyGenerator(req);
     const existing = store.get(key);
     const maxRequests = resolveMaxLimit(options.max);

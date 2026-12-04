@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, RefreshCw, Search, Server } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -11,14 +12,23 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatPaiseToInr, formatRam } from "@/services/catalogService";
-import { fetchCustomerServers } from "@/services/customerDashboardService";
+import {
+  fetchCustomerServers,
+  isSessionExpiredError,
+} from "@/services/customerDashboardService";
 import type { CustomerServerDto, ProductType, ServerStatus } from "@/types/vps";
-import { formatStatusLabel, getStatusBadgeVariant } from "@/utils/statusBadges";
+import {
+  formatStatusLabel,
+  getMonitoringStateBadgeVariant,
+  getMonitoringStateLabel,
+  getStatusBadgeVariant,
+} from "@/utils/statusBadges";
 
 type StatusFilter = "ALL" | ServerStatus;
 type ProductFilter = "ALL" | ProductType;
 
 export function CustomerServersList() {
+  const router = useRouter();
   const [servers, setServers] = useState<CustomerServerDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [productFilter, setProductFilter] = useState<ProductFilter>("ALL");
@@ -47,13 +57,20 @@ export function CustomerServersList() {
       })
       .catch((err) => {
         if (!active) return;
+        if (isSessionExpiredError(err)) {
+          router.replace("/login?next=/dashboard/servers");
+          return;
+        }
         setError(err instanceof Error ? err.message : "Unable to load your VPS instances.");
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [page, statusFilter, productFilter, searchInput, refreshKey]);
+  }, [page, statusFilter, productFilter, searchInput, refreshKey, router]);
+
+  const hasActiveFilters =
+    statusFilter !== "ALL" || productFilter !== "ALL" || searchInput.trim().length > 0;
 
   return (
     <div className="space-y-6">
@@ -139,14 +156,37 @@ export function CustomerServersList() {
 
       {!loading && !error && servers.length === 0 && (
         <EmptyState
-          title="No provisioned servers found"
-          description="Provisioned VPS instances appear here once payment is captured and the RAJBULL VPS owner completes manual provisioning."
+          title={
+            hasActiveFilters
+              ? "No servers match your filters"
+              : "No provisioned servers found"
+          }
+          description={
+            hasActiveFilters
+              ? "Clear or adjust the status, OS family, or hostname search filter."
+              : "Provisioned VPS instances appear here once payment is captured and the RAJBULL VPS owner completes manual provisioning."
+          }
           action={
-            <Link href="/pricing">
-              <Button variant="primary" size="sm">
-                Order a VPS Plan
+            hasActiveFilters ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setStatusFilter("ALL");
+                  setProductFilter("ALL");
+                  setSearchInput("");
+                  setPage(1);
+                }}
+              >
+                Clear Filters
               </Button>
-            </Link>
+            ) : (
+              <Link href="/pricing">
+                <Button variant="primary" size="sm">
+                  Order a VPS Plan
+                </Button>
+              </Link>
+            )
           }
         />
       )}
@@ -166,10 +206,14 @@ export function CustomerServersList() {
                         </h2>
                       </div>
                       <p className="mt-0.5 font-mono text-xs text-[var(--text-muted)]">
-                        {server.hostname}
+                        {server.hostname} • {server.plan.name}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+                        ID: {server.id.slice(0, 12)}…
+                        {server.region ? ` • ${server.region}` : ""}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <Badge
                         variant={server.productType === "LINUX" ? "primary" : "secondary"}
                         size="sm"
@@ -179,6 +223,18 @@ export function CustomerServersList() {
                       <Badge variant={getStatusBadgeVariant(server.status)} size="sm">
                         {formatStatusLabel(server.status)}
                       </Badge>
+                      {server.monitoringSummary ? (
+                        <Badge
+                          variant={getMonitoringStateBadgeVariant(
+                            server.monitoringSummary.monitoringState,
+                          )}
+                          size="sm"
+                        >
+                          {getMonitoringStateLabel(
+                            server.monitoringSummary.monitoringState,
+                          )}
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
 
@@ -204,9 +260,12 @@ export function CustomerServersList() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[var(--text-muted)]">Renewal</dt>
+                      <dt className="text-[var(--text-muted)]">Subscription Expiry</dt>
                       <dd className="mt-0.5 font-medium text-[var(--text-primary)]">
-                        {formatPaiseToInr(server.subscription.renewalPricePaise)} /{" "}
+                        {server.subscriptionExpiryDate
+                          ? new Date(server.subscriptionExpiryDate).toLocaleDateString("en-IN")
+                          : "N/A"}{" "}
+                        • {formatPaiseToInr(server.subscription.renewalPricePaise)} /{" "}
                         {server.subscription.billingCycle}
                       </dd>
                     </div>
@@ -222,7 +281,7 @@ export function CustomerServersList() {
                         size="sm"
                         rightIcon={<ArrowRight className="h-4 w-4" />}
                       >
-                        Manage &amp; Credentials
+                        Manage &amp; Monitor
                       </Button>
                     </Link>
                   </div>

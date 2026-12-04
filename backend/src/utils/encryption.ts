@@ -8,34 +8,63 @@ export interface EncryptedPayload {
   keyVersion: number;
 }
 
-function getMfaEncryptionKey(): Buffer {
-  const raw = env.MFA_ENCRYPTION_KEY;
-  if (!raw) {
-    throw new Error('MFA_ENCRYPTION_KEY is not configured.');
+function decodeMfaKey(raw: string, label: string): Buffer {
+  const trimmed = raw.trim();
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    return Buffer.from(trimmed, 'hex');
   }
 
-  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-    return Buffer.from(raw, 'hex');
-  }
-
-  const base64Buf = Buffer.from(raw, 'base64');
-  if (base64Buf.length === 32) {
+  const base64Buf = Buffer.from(trimmed, 'base64');
+  if (base64Buf.length === 32 && trimmed.length >= 43) {
     return base64Buf;
   }
 
-  const utf8Buf = Buffer.from(raw, 'utf8');
+  const utf8Buf = Buffer.from(trimmed, 'utf8');
   if (utf8Buf.length === 32) {
     return utf8Buf;
   }
 
-  throw new Error('MFA_ENCRYPTION_KEY must represent 32 bytes (64 hex chars or 32-byte base64).');
+  throw new Error(`${label} must represent 32 bytes (64 hex chars or 32-byte base64).`);
+}
+
+function getActiveMfaEncryptionKey(): { key: Buffer; version: number } {
+  const raw = process.env.MFA_ENCRYPTION_KEY?.trim() || env.MFA_ENCRYPTION_KEY;
+  if (!raw) {
+    throw new Error('MFA_ENCRYPTION_KEY is not configured.');
+  }
+
+  const versionRaw =
+    process.env.MFA_ENCRYPTION_KEY_VERSION ?? String(env.MFA_ENCRYPTION_KEY_VERSION);
+  const version = Number.parseInt(versionRaw, 10);
+  if (!Number.isInteger(version) || version < 1) {
+    throw new Error('MFA_ENCRYPTION_KEY_VERSION must be a positive integer.');
+  }
+
+  return {
+    key: decodeMfaKey(raw, 'MFA_ENCRYPTION_KEY'),
+    version,
+  };
+}
+
+function getMfaEncryptionKeyForVersion(keyVersion?: number): Buffer {
+  const active = getActiveMfaEncryptionKey();
+  if (keyVersion === undefined || keyVersion === active.version) {
+    return active.key;
+  }
+
+  const versionedRaw = process.env[`MFA_ENCRYPTION_KEY_V${keyVersion}`]?.trim();
+  if (!versionedRaw) {
+    throw new Error(`No MFA decryption key is available for key version ${keyVersion}.`);
+  }
+
+  return decodeMfaKey(versionedRaw, `MFA_ENCRYPTION_KEY_V${keyVersion}`);
 }
 
 /**
  * Encrypts sensitive secrets (e.g., TOTP seed) with AES-256-GCM and a fresh 96-bit nonce.
  */
 export function encryptSensitiveValue(plaintext: string): EncryptedPayload {
-  const key = getMfaEncryptionKey();
+  const { key, version } = getActiveMfaEncryptionKey();
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
@@ -45,19 +74,21 @@ export function encryptSensitiveValue(plaintext: string): EncryptedPayload {
     ciphertext: encrypted.toString('base64'),
     nonce: nonce.toString('base64'),
     authTag: authTag.toString('base64'),
-    keyVersion: env.MFA_ENCRYPTION_KEY_VERSION,
+    keyVersion: version,
   };
 }
 
 /**
- * Decrypts AES-256-GCM payloads, verifying integrity via the authentication tag.
+ * Decrypts AES-256-GCM payloads, verifying integrity via the authentication tag
+ * and selecting the matching key version when rotated.
  */
 export function decryptSensitiveValue(payload: {
   encryptedSecret: string;
   encryptionNonce: string;
   authenticationTag: string;
+  encryptionKeyVersion?: number;
 }): string {
-  const key = getMfaEncryptionKey();
+  const key = getMfaEncryptionKeyForVersion(payload.encryptionKeyVersion);
   const decipher = createDecipheriv(
     'aes-256-gcm',
     key,

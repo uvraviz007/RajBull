@@ -174,8 +174,12 @@ export async function downloadProtectedBlob(path: string): Promise<{
 }
 
 export const apiClient = {
-  get<T>(path: string, headers?: Record<string, string>): Promise<T> {
-    return performRequest<T>(path, { method: "GET", headers });
+  get<T>(
+    path: string,
+    headers?: Record<string, string>,
+    options?: { signal?: AbortSignal },
+  ): Promise<T> {
+    return performRequest<T>(path, { method: "GET", headers, signal: options?.signal });
   },
   post<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
     return performRequest<T>(path, {

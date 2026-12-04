@@ -48,6 +48,7 @@ id_ecdsa*
 backups/
 dumps/
 *.sql
+!prisma/migrations/**/*.sql
 *.sql.gz
 *.dump
 *.bak
