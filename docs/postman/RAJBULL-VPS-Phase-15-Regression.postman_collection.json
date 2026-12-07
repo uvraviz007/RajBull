@@ -1,0 +1,361 @@
+{
+  "info": {
+    "name": "RAJBULL VPS — Phase 15: Consolidated Security & Regression Collection",
+    "_postman_id": "p15-security-regression-rajbull-2026",
+    "description": "Consolidated end-to-end Phase 15 security and functional regression collection organized into all 18 audit folders.\n\nSafe Usage:\n- Run destructive tests only against isolated test servers (http://127.0.0.1:5002 webhook, 5003 provisioning, 5004 monitoring on rajbull_vps_test) or dedicated disposable test accounts on 5001.\n- Never commit real owner passwords, TOTP codes, Razorpay secrets, or raw monitoring tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001/api", "type": "string" },
+    { "key": "webhook_base_url", "value": "http://127.0.0.1:5002/api", "type": "string" },
+    { "key": "provisioning_base_url", "value": "http://127.0.0.1:5003/api", "type": "string" },
+    { "key": "monitoring_base_url", "value": "http://127.0.0.1:5004/api", "type": "string" },
+    { "key": "customer_csrf_token", "value": "", "type": "string" },
+    { "key": "admin_csrf_token", "value": "", "type": "string" },
+    { "key": "customer_email", "value": "", "type": "string" },
+    { "key": "customer_password", "value": "", "type": "string" },
+    { "key": "owner_email", "value": "", "type": "string" },
+    { "key": "owner_password", "value": "", "type": "string" },
+    { "key": "owner_totp_code", "value": "", "type": "string" },
+    { "key": "plan_slug", "value": "", "type": "string" },
+    { "key": "operating_system_id", "value": "", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" },
+    { "key": "payment_id", "value": "", "type": "string" },
+    { "key": "invoice_id", "value": "", "type": "string" },
+    { "key": "server_id", "value": "", "type": "string" },
+    { "key": "other_customer_server_id", "value": "", "type": "string" },
+    { "key": "other_customer_order_id", "value": "", "type": "string" },
+    { "key": "provider_id", "value": "", "type": "string" },
+    { "key": "monitoring_token", "value": "", "type": "string" },
+    { "key": "alert_id", "value": "", "type": "string" },
+    { "key": "dynamic_observed_at", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Health and Readiness",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Health 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/health" }
+        },
+        {
+          "name": "GET /ready",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Ready DB connected', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().database).to.eql('connected'); });"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/ready" }
+        }
+      ]
+    },
+    {
+      "name": "2. Customer Authentication",
+      "item": [
+        {
+          "name": "Fetch Customer CSRF",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('customer_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/auth/csrf" }
+        },
+        {
+          "name": "Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Phase 15 Test Customer\",\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\",\n  \"confirmPassword\": \"{{customer_password}}\"\n}" },
+            "url": "{{base_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login Customer",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('No raw session token in body', () => pm.expect(pm.response.text()).to.not.include('sessionToken')); const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('customer_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Authenticated Customer (/auth/me)",
+          "request": { "method": "GET", "url": "{{base_url}}/auth/me" }
+        },
+        {
+          "name": "Logout Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Owner Authentication and MFA",
+      "item": [
+        {
+          "name": "Fetch Admin CSRF",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/csrf" }
+        },
+        {
+          "name": "Owner Login Step 1 (Password Only)",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{owner_email}}\",\n  \"password\": \"{{owner_password}}\"\n}" },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Protected Admin Denied Before MFA Verify (401)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Denied before MFA completion', () => pm.expect([401, 403]).to.include(pm.response.code));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/dashboard/summary" }
+        },
+        {
+          "name": "Owner MFA Verify",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.csrfToken) pm.collectionVariables.set('admin_csrf_token', b.data.csrfToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{owner_totp_code}}\"\n}" },
+            "url": "{{base_url}}/admin/auth/mfa/verify"
+          }
+        },
+        {
+          "name": "Get Admin Profile (/admin/auth/me)",
+          "request": { "method": "GET", "url": "{{base_url}}/admin/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "4. Public Catalog",
+      "item": [
+        { "name": "List All Active Plans", "request": { "method": "GET", "url": "{{base_url}}/plans?billingCycle=MONTHLY" } },
+        { "name": "Filter Linux VPS Plans", "request": { "method": "GET", "url": "{{base_url}}/plans?category=LINUX&billingCycle=YEARLY" } },
+        { "name": "Filter Windows VPS Plans", "request": { "method": "GET", "url": "{{base_url}}/plans?category=WINDOWS&billingCycle=MONTHLY" } },
+        { "name": "List Active Operating Systems", "request": { "method": "GET", "url": "{{base_url}}/plans/operating-systems" } },
+        { "name": "Get Plan Detail", "request": { "method": "GET", "url": "{{base_url}}/plans/{{plan_slug}}" } },
+        { "name": "Get Compatible OS For Plan", "request": { "method": "GET", "url": "{{base_url}}/plans/{{plan_slug}}/operating-systems" } }
+      ]
+    },
+    {
+      "name": "5. Orders",
+      "item": [
+        {
+          "name": "Generate Authoritative Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"quantity\": 1\n}" },
+            "url": "{{base_url}}/orders/quote"
+          }
+        },
+        {
+          "name": "Create Order (Idempotent)",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.order?.id) pm.collectionVariables.set('order_id', b.data.order.id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "p15-order-{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"planSlug\": \"{{plan_slug}}\",\n  \"operatingSystemId\": \"{{operating_system_id}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"quantity\": 1,\n  \"hostname\": \"p15-test.example.com\"\n}" },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        { "name": "List My Orders", "request": { "method": "GET", "url": "{{base_url}}/orders?page=1&limit=20" } },
+        { "name": "Get My Order Detail", "request": { "method": "GET", "url": "{{base_url}}/orders/{{order_id}}" } }
+      ]
+    },
+    {
+      "name": "6. Payments",
+      "item": [
+        {
+          "name": "Create Razorpay Payment Order",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.payment?.id) pm.collectionVariables.set('payment_id', b.data.payment.id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" },
+              { "key": "Idempotency-Key", "value": "p15-pay-{{order_id}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"orderId\": \"{{order_id}}\"\n}" },
+            "url": "{{base_url}}/payments/create-order"
+          }
+        },
+        { "name": "List My Payments", "request": { "method": "GET", "url": "{{base_url}}/payments?page=1&limit=20" } },
+        { "name": "Get My Payment Detail", "request": { "method": "GET", "url": "{{base_url}}/payments/{{payment_id}}" } }
+      ]
+    },
+    {
+      "name": "7. Webhooks",
+      "item": [
+        {
+          "name": "Reject Missing Razorpay Signature (400/401)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Missing webhook signature rejected', () => pm.expect([400, 401]).to.include(pm.response.code));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"event\": \"payment.captured\"\n}" },
+            "url": "{{webhook_base_url}}/webhooks/razorpay"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Owner Management",
+      "item": [
+        { "name": "Admin Dashboard Summary", "request": { "method": "GET", "url": "{{base_url}}/admin/dashboard/summary" } },
+        { "name": "List Customers", "request": { "method": "GET", "url": "{{base_url}}/admin/customers?page=1&limit=20" } },
+        { "name": "List Orders", "request": { "method": "GET", "url": "{{base_url}}/admin/orders?page=1&limit=20" } },
+        { "name": "List Providers", "request": { "method": "GET", "url": "{{base_url}}/admin/providers" } },
+        { "name": "List Plans", "request": { "method": "GET", "url": "{{base_url}}/admin/plans" } },
+        { "name": "Revenue Analytics", "request": { "method": "GET", "url": "{{base_url}}/admin/analytics/revenue" } },
+        { "name": "Audit Logs", "request": { "method": "GET", "url": "{{base_url}}/admin/activity-logs?page=1&limit=20" } },
+        { "name": "Business Settings", "request": { "method": "GET", "url": "{{base_url}}/admin/settings" } }
+      ]
+    },
+    {
+      "name": "9. Customer Dashboard",
+      "item": [
+        { "name": "Customer Overview Summary", "request": { "method": "GET", "url": "{{base_url}}/customer/dashboard/summary" } },
+        { "name": "List Customer Servers", "request": { "method": "GET", "url": "{{base_url}}/customer/servers" } },
+        { "name": "List Customer Subscriptions", "request": { "method": "GET", "url": "{{base_url}}/customer/subscriptions" } },
+        { "name": "List Customer Invoices", "request": { "method": "GET", "url": "{{base_url}}/customer/invoices" } },
+        { "name": "Download Invoice PDF", "request": { "method": "GET", "url": "{{base_url}}/customer/invoices/{{invoice_id}}/download" } },
+        { "name": "List Active Sessions", "request": { "method": "GET", "url": "{{base_url}}/customer/security/sessions" } },
+        { "name": "List Activity Logs", "request": { "method": "GET", "url": "{{base_url}}/customer/activity" } }
+      ]
+    },
+    {
+      "name": "10. Manual Provisioning",
+      "item": [
+        { "name": "Provisioning Summary", "request": { "method": "GET", "url": "{{provisioning_base_url}}/admin/provisioning/summary" } },
+        { "name": "Provisioning Queue", "request": { "method": "GET", "url": "{{provisioning_base_url}}/admin/provisioning/queue" } }
+      ]
+    },
+    {
+      "name": "11. VPS Lifecycle",
+      "item": [
+        { "name": "Admin Server Detail", "request": { "method": "GET", "url": "{{base_url}}/admin/servers/{{server_id}}" } }
+      ]
+    },
+    {
+      "name": "12. Credential Security",
+      "item": [
+        {
+          "name": "Reject Credential Reveal With Wrong Password (401)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Wrong password denied', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"password\": \"IncorrectPassword123!\"\n}" },
+            "url": "{{base_url}}/customer/servers/{{server_id}}/credentials/reveal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Monitoring Configuration",
+      "item": [
+        {
+          "name": "Enable Monitoring On Active Server",
+          "event": [{ "listen": "test", "script": { "exec": ["const b = pm.response.json(); if (b?.data?.monitoringToken) pm.collectionVariables.set('monitoring_token', b.data.monitoringToken);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportingIntervalSeconds\": 60,\n  \"staleThresholdSeconds\": 300,\n  \"unreachableThresholdSeconds\": 900\n}" },
+            "url": "{{monitoring_base_url}}/admin/servers/{{server_id}}/monitoring/enable"
+          }
+        },
+        { "name": "Get Monitoring Config", "request": { "method": "GET", "url": "{{monitoring_base_url}}/admin/servers/{{server_id}}/monitoring/config" } }
+      ]
+    },
+    {
+      "name": "14. Monitoring Ingestion",
+      "item": [
+        {
+          "name": "Ingest Synthetic Telemetry Report",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('dynamic_observed_at', new Date().toISOString());"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{monitoring_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reportId\": \"p15-report-{{$guid}}\",\n  \"observedAt\": \"{{dynamic_observed_at}}\",\n  \"bootId\": \"p15-boot-01\",\n  \"cpuUsagePercent\": 25.0,\n  \"memoryUsedBytes\": 1500000000,\n  \"memoryTotalBytes\": 4294967296,\n  \"diskUsedBytes\": 20000000000,\n  \"diskTotalBytes\": 85899345920,\n  \"networkRxBytes\": 10000000,\n  \"networkTxBytes\": 5000000,\n  \"uptimeSeconds\": 1200\n}" },
+            "url": "{{monitoring_base_url}}/monitoring/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Monitoring Analytics",
+      "item": [
+        { "name": "Admin Monitoring Overview", "request": { "method": "GET", "url": "{{monitoring_base_url}}/admin/monitoring/overview" } },
+        { "name": "Customer Monitoring Summary", "request": { "method": "GET", "url": "{{monitoring_base_url}}/customer/monitoring/summary" } },
+        { "name": "Customer Bandwidth Usage", "request": { "method": "GET", "url": "{{monitoring_base_url}}/customer/servers/{{server_id}}/monitoring/bandwidth" } }
+      ]
+    },
+    {
+      "name": "16. Alerts",
+      "item": [
+        { "name": "List Admin Alerts", "request": { "method": "GET", "url": "{{monitoring_base_url}}/admin/monitoring/alerts" } },
+        {
+          "name": "Acknowledge Alert",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{admin_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"note\": \"Phase 15 Postman alert acknowledgment check\"\n}" },
+            "url": "{{monitoring_base_url}}/admin/monitoring/alerts/{{alert_id}}/acknowledge"
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Authorization and Ownership",
+      "item": [
+        {
+          "name": "Cross-Customer Server Rejected (403/404)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Cross-customer access blocked', () => pm.expect([403, 404]).to.include(pm.response.code));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/customer/servers/{{other_customer_server_id}}" }
+        },
+        {
+          "name": "Cross-Customer Order Rejected (403/404)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Cross-customer order blocked', () => pm.expect([403, 404]).to.include(pm.response.code));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/orders/{{other_customer_order_id}}" }
+        },
+        {
+          "name": "Unauthenticated Admin Summary Rejected (401)",
+          "protocolProfileBehavior": { "disableCookies": true },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Unauthenticated admin 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{base_url}}/admin/dashboard/summary" }
+        }
+      ]
+    },
+    {
+      "name": "18. Negative Security Tests",
+      "item": [
+        {
+          "name": "Missing CSRF Rejected (403)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Missing CSRF 403', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/orders"
+          }
+        },
+        {
+          "name": "Cross-Scope Customer CSRF Rejected On Admin Login (403)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Cross-scope CSRF 403', () => pm.response.to.have.status(403));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRF-Token", "value": "{{customer_csrf_token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"owner@example.com\",\n  \"password\": \"NotARealPassword!1\"\n}" },
+            "url": "{{base_url}}/admin/auth/login"
+          }
+        }
+      ]
+    }
+  ]
+}

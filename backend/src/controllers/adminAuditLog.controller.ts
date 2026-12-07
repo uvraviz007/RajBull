@@ -7,7 +7,6 @@ import {
   adminActivityLogIdParamSchema,
   adminListActivityLogsQuerySchema,
 } from '../validators/adminAuditLog.validator.js';
-
 export async function getAdminActivityLogs(
   req: Request,
   res: Response,

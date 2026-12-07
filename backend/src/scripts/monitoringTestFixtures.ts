@@ -532,7 +532,7 @@ async function main(): Promise<void> {
         ipv4: '198.51.100.106',
         status: ServerStatus.ACTIVE,
         subStatus: SubscriptionStatus.ACTIVE,
-        monitoringStatus: MonitoringStatus.HEALTHY,
+        monitoringStatus: MonitoringStatus.ACTIVE,
       }),
     ]);
 
@@ -601,7 +601,7 @@ async function main(): Promise<void> {
     await prisma.serverMetricAggregate.create({
       data: {
         serverId: configuredLinuxServer.id,
-        interval: AggregationInterval.FIVE_MINUTE,
+        interval: AggregationInterval.FIVE_MINUTES,
         bucketStart,
         sampleCount: 6,
         cpuAvgPercent: 28.25,
