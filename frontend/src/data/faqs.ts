@@ -6,7 +6,7 @@ export const faqs: FaqItem[] = [
     category: "general",
     question: "What is VPS hosting?",
     answer:
-      "A Virtual Private Server (VPS) provides dedicated virtualized compute resources—such as vCPU, RAM, and storage—isolated from other tenants on physical server hardware. You get full administrative control over your operating system and installed software.",
+      "A Virtual Private Server (VPS) provides dedicated virtualized compute resources, such as vCPU, RAM, and storage, isolated from other tenants on physical server hardware. You get full administrative control over your operating system and installed software.",
   },
   {
     id: "linux-vs-windows",

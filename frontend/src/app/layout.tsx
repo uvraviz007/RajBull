@@ -5,6 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/context/AuthContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
@@ -38,12 +39,12 @@ export const metadata: Metadata = {
     ? { metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL) }
     : {}),
   title: {
-    default: `${siteConfig.brandName} — ${siteConfig.tagline}`,
+    default: `${siteConfig.brandName} | ${siteConfig.tagline}`,
     template: `%s | ${siteConfig.brandName}`,
   },
   description: siteConfig.description,
   openGraph: {
-    title: `${siteConfig.brandName} — ${siteConfig.tagline}`,
+    title: `${siteConfig.brandName} | ${siteConfig.tagline}`,
     description: siteConfig.description,
     type: "website",
     siteName: siteConfig.brandName,
@@ -61,27 +62,29 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-        <ToastProvider>
-          <AuthProvider>
-            <a
-              href="#main-content"
-              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--radius-md)] focus:bg-[var(--color-highlight)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
-            >
-              Skip to main content
-            </a>
-            <Suspense
-              fallback={
-                <div className="h-16 border-b border-[var(--border-default)] bg-white" />
-              }
-            >
-              <Header />
-            </Suspense>
-            <main id="main-content" className="flex-1">
-              {children}
-            </main>
-            <Footer />
-          </AuthProvider>
-        </ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--radius-md)] focus:bg-[var(--color-highlight)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+              >
+                Skip to main content
+              </a>
+              <Suspense
+                fallback={
+                  <div className="h-16 border-b border-[var(--border-default)] bg-[var(--bg-surface)]" />
+                }
+              >
+                <Header />
+              </Suspense>
+              <main id="main-content" className="flex-1">
+                {children}
+              </main>
+              <Footer />
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

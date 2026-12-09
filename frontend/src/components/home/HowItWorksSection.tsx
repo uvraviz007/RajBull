@@ -21,7 +21,7 @@ const STEPS = [
     step: "03",
     title: "Your VPS is manually provisioned",
     description:
-      "After payment confirmation, your server is provisioned manually by the RAJBULL VPS owner—provisioning is not instant.",
+      "After payment confirmation, your server is provisioned manually by the RAJBULL VPS owner (provisioning is not instant).",
     icon: <ClipboardCheck className="h-5 w-5" />,
   },
   {

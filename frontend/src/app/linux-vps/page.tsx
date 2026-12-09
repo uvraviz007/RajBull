@@ -79,22 +79,19 @@ export default function LinuxVpsPage() {
 
   return (
     <>
-      <section className="bg-hero-gradient py-14 text-white sm:py-20">
+      <section className="border-b border-[var(--border-default)] bg-[var(--bg-hero)] py-12 text-[var(--text-hero)] sm:py-16">
         <Container>
-          <Breadcrumb
-            items={[{ label: "Linux VPS" }]}
-            className="mb-6 [&_a]:text-white/80 [&_a:hover]:text-white [&_span]:text-white [&_li]:text-white/75"
-          />
+          <Breadcrumb items={[{ label: "Linux VPS" }]} className="mb-6" />
 
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-7">
-              <Badge variant="highlight" size="md">
+              <Badge variant="primary" size="md">
                 Linux Virtual Private Servers
               </Badge>
-              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--text-hero)] sm:text-3xl lg:text-4xl">
                 Flexible Linux VPS for Modern Web &amp; Developer Workloads
               </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-[var(--text-on-dark-muted)] sm:text-lg">
+              <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-hero-muted)] sm:text-base">
                 Designed for developers, startups, and businesses running Linux applications,
                 databases, and containerized services with clear INR (₹) pricing.
               </p>
@@ -105,12 +102,7 @@ export default function LinuxVpsPage() {
                 </a>
                 <Link
                   href="/pricing?category=linux"
-                  className={buttonClasses({
-                    variant: "outline",
-                    size: "lg",
-                    className:
-                      "border-white/35 bg-white/10 text-white hover:bg-white/20 hover:border-white/60",
-                  })}
+                  className={buttonClasses({ variant: "outline", size: "lg" })}
                 >
                   Compare All Plans
                 </Link>

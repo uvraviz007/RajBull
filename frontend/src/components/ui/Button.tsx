@@ -48,7 +48,7 @@ export function buttonClasses({
   className?: string;
 }): string {
   return cn(
-    "inline-flex items-center justify-center font-semibold transition-all duration-150 cursor-pointer select-none",
+    "inline-flex items-center justify-center font-semibold transition-all duration-150 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer select-none",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-highlight)] focus-visible:ring-offset-2",
     "disabled:opacity-55 disabled:cursor-not-allowed disabled:pointer-events-none",
     VARIANT_CLASSES[variant],

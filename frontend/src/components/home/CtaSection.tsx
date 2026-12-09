@@ -11,7 +11,7 @@ export interface CtaSectionProps {
 }
 
 /**
- * Homepage Section 9 (and reusable CTA banner): Final brand-colored call to action.
+ * Theme-aware call to action banner.
  */
 export function CtaSection({
   title = "Ready to Power Your Next Project?",
@@ -22,21 +22,19 @@ export function CtaSection({
   return (
     <section className="py-16 sm:py-20">
       <Container>
-        <div className="relative overflow-hidden rounded-[var(--radius-2xl)] bg-brand-gradient px-6 py-12 text-center text-white shadow-[var(--shadow-lg)] sm:px-12 sm:py-16">
-          <h2 className="mx-auto max-w-2xl text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+        <div className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-6 py-12 text-center text-[var(--text-primary)] shadow-[var(--shadow-sm)] sm:px-12 sm:py-16">
+          <h2 className="mx-auto max-w-2xl text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
             {title}
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base text-white/90 sm:text-lg">
+          <p className="mx-auto mt-4 max-w-xl text-base text-[var(--text-muted)]">
             {description}
           </p>
           <div className="mt-8 flex justify-center">
             <Link
               href={href}
               className={buttonClasses({
-                variant: "outline",
+                variant: "highlight",
                 size: "lg",
-                className:
-                  "border-white bg-white text-[var(--color-primary)] hover:bg-white/90 hover:border-white",
               })}
             >
               <span>{buttonLabel}</span>

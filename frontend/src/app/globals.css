@@ -71,9 +71,11 @@ h6 {
 }
 
 .bg-brand-gradient {
-  background-image: var(--gradient-brand);
+  background-color: var(--gradient-brand);
+  color: var(--text-primary);
 }
 
 .bg-hero-gradient {
-  background-image: var(--gradient-hero);
+  background-color: var(--bg-hero);
+  color: var(--text-hero);
 }

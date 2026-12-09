@@ -8,10 +8,12 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Receipt,
   RefreshCw,
   Server,
   ShieldCheck,
+  Sun,
   User,
 } from "lucide-react";
 import { MobileNav } from "@/components/layout/MobileNav";
@@ -21,6 +23,7 @@ import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { useToast } from "@/components/ui/Toast";
 import { siteConfig } from "@/config/site";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import { cn } from "@/utils/cn";
 
 /**
@@ -31,6 +34,7 @@ export function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isLoading, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const { addToast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -87,7 +91,7 @@ export function Header() {
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "rounded-[var(--radius-md)] px-3 py-2 text-sm font-medium transition-colors duration-150",
+                    "rounded-[var(--radius-md)] px-3 py-2 text-sm font-medium transition-all duration-150 hover:scale-[1.04] hover:-translate-y-0.5 active:scale-[0.98]",
                     isActive
                       ? "bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--color-primary)]",
@@ -100,6 +104,25 @@ export function Header() {
           </nav>
 
           <div className="hidden lg:flex lg:items-center lg:gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Light mode" : "Dark mode"}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {theme === "dark" ? (
+                <>
+                  <Sun className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+                  <span>Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                  <span>Dark</span>
+                </>
+              )}
+            </button>
             {isCustomerAuthenticated ? (
               <>
                 <Link
@@ -142,15 +165,29 @@ export function Header() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation menu"
-            aria-expanded={mobileOpen}
-            className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-default)] text-[var(--color-primary)] hover:bg-[var(--bg-subtle)] lg:hidden cursor-pointer"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            >
+              {theme === "dark" ? (
+                <Sun className="h-5 w-5 text-[#34D399]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+              className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-default)] text-[var(--color-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </Container>
 

@@ -16,11 +16,11 @@ export type BadgeSize = "sm" | "md";
 
 const BADGE_VARIANTS: Record<BadgeVariant, string> = {
   primary:
-    "bg-[var(--color-primary-subtle)] text-[var(--color-primary)] border-[#C7D7F4]",
+    "bg-[var(--color-primary-subtle)] text-[var(--color-primary)] border-[#A7F3D0]",
   secondary:
-    "bg-[var(--color-secondary-subtle)] text-[var(--color-secondary)] border-[#DCD0EB]",
+    "bg-[var(--color-secondary-subtle)] text-[var(--color-secondary)] border-[#99F6E4]",
   accent:
-    "bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[#E9CCE0]",
+    "bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[#A7F3D0]",
   highlight:
     "bg-[var(--color-highlight)] text-white border-transparent",
   neutral:

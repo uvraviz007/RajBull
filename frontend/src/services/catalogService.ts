@@ -72,6 +72,7 @@ export interface FetchPlansParams {
   sortOrder?: "asc" | "desc";
   page?: number;
   limit?: number;
+  signal?: AbortSignal;
 }
 
 export async function fetchPlans(
@@ -90,7 +91,7 @@ export async function fetchPlans(
   const qs = search.toString();
   const res = await apiClient.get<
     ApiSuccessResponse<{ plans: ApiPlan[]; pagination: ApiPagination }>
-  >(`/plans${qs ? `?${qs}` : ""}`);
+  >(`/plans${qs ? `?${qs}` : ""}`, undefined, { signal: params.signal });
 
   if (!res.data?.plans) {
     throw new Error("Invalid catalog response from server");

@@ -30,7 +30,7 @@ export function FeatureCard({
   return (
     <Card
       className={cn(
-        "h-full transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--color-primary)] hover:shadow-[var(--shadow-md)]",
+        "h-full transition-all duration-200 hover:-translate-y-1 hover:scale-[1.015] hover:rotate-[0.35deg] hover:border-[var(--color-accent)] hover:shadow-[var(--shadow-md)]",
         className,
       )}
     >

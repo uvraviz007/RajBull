@@ -65,7 +65,7 @@ export function FeaturesSection() {
         <SectionHeading
           eyebrow="Platform Capabilities"
           title="Everything You Need in a Focused VPS Platform"
-          description="Built for clarity and practical control—without exaggerated infrastructure claims."
+          description="Built for clarity and practical control, without exaggerated infrastructure claims."
         />
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

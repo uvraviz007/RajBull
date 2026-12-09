@@ -11,14 +11,14 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 export const metadata: Metadata = {
   title: "About Us",
   description:
-    "Learn about RAJBULL VPS—our Indian VPS hosting and reselling model, Linux and Windows options, and manual verified provisioning.",
+    "Learn about RAJBULL VPS, our Indian VPS hosting and reselling model, Linux and Windows options, and manual verified provisioning.",
 };
 
 const PILLARS = [
   {
     title: "Focused Product Lines",
     description:
-      "RAJBULL VPS centers on two core product families—Linux VPS and Windows VPS—sourced through third-party infrastructure providers.",
+      "RAJBULL VPS centers on two core product families, Linux VPS and Windows VPS, sourced through third-party infrastructure providers.",
     icon: <Layers className="h-5 w-5" aria-hidden="true" />,
   },
   {
@@ -38,17 +38,14 @@ const PILLARS = [
 export default function AboutPage() {
   return (
     <>
-      <section className="bg-hero-gradient py-14 text-white sm:py-20">
+      <section className="border-b border-[var(--border-default)] bg-[var(--bg-hero)] py-12 text-[var(--text-hero)] sm:py-16">
         <Container>
-          <Breadcrumb
-            items={[{ label: "About Us" }]}
-            className="mb-6 [&_a]:text-white/80 [&_a:hover]:text-white [&_span]:text-white [&_li]:text-white/75"
-          />
+          <Breadcrumb items={[{ label: "About Us" }]} className="mb-6" />
           <div className="max-w-3xl space-y-4">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-hero)] sm:text-3xl lg:text-4xl">
               About RAJBULL VPS
             </h1>
-            <p className="text-base leading-relaxed text-[var(--text-on-dark-muted)] sm:text-lg">
+            <p className="text-sm leading-relaxed text-[var(--text-hero-muted)] sm:text-base">
               Power. Performance. Control. RAJBULL VPS is a virtual private server hosting
               and reselling platform built for developers, teams, and businesses in India.
             </p>

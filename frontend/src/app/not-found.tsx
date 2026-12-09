@@ -12,7 +12,7 @@ export default function NotFound() {
             <ServerOff className="h-7 w-7" aria-hidden="true" />
           </div>
           <p className="text-sm font-bold uppercase tracking-wider text-[var(--color-highlight)]">
-            404 — Page Not Found
+            404 - Page Not Found
           </p>
           <h1 className="mt-2 text-3xl font-extrabold text-[var(--color-primary)] sm:text-4xl">
             We couldn&apos;t find that page
