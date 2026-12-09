@@ -178,6 +178,30 @@ export const resendVerificationRateLimiter = createRateLimiter({
   keyGenerator: (req) => `${req.ip || 'unknown'}:${getNormalizedEmailFromBody(req)}`,
 });
 
+export const resendVerificationIpRateLimiter = createRateLimiter({
+  name: 'resend_verification_ip',
+  windowMs: ONE_HOUR,
+  max: 10,
+  keyGenerator: (req) => req.ip || 'unknown',
+  message: 'Too many verification email requests from this IP. Please try again later.',
+});
+
+export const resendVerificationAccountRateLimiter = createRateLimiter({
+  name: 'resend_verification_account',
+  windowMs: ONE_HOUR,
+  max: 5,
+  keyGenerator: (req) => getNormalizedEmailFromBody(req),
+  message: 'Too many verification email requests for this email address. Please try again later.',
+});
+
+export const verifyEmailRateLimiter = createRateLimiter({
+  name: 'verify_email_ip',
+  windowMs: FIFTEEN_MINUTES,
+  max: 15,
+  keyGenerator: (req) => req.ip || 'unknown',
+  message: 'Too many email verification attempts. Please try again later.',
+});
+
 export const ownerLoginIpRateLimiter = createRateLimiter({
   name: 'owner_login_ip',
   windowMs: FIFTEEN_MINUTES,

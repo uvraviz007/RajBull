@@ -127,7 +127,17 @@ export function VerifyEmailView() {
   }, [resendCooldownSec]);
 
   // Automatically verify emailed ?token=... links on client mount (deduped for StrictMode)
+  // and scrub the raw token from the browser URL bar to prevent history/analytics leakage.
   useEffect(() => {
+    if (tokenFromUrl && typeof window !== "undefined") {
+      const cleaned = new URL(window.location.href);
+      if (cleaned.searchParams.has("token")) {
+        cleaned.searchParams.delete("token");
+        const nextUrl = `${cleaned.pathname}${cleaned.search ? cleaned.search : ""}`;
+        window.history.replaceState(null, "", nextUrl);
+      }
+    }
+
     if (tokenFromUrl.length < 16) {
       return;
     }
@@ -304,7 +314,7 @@ export function VerifyEmailView() {
           <CardDescription>
             {tokenFromUrl
               ? "Confirming your single-use verification link."
-              : "Check your inbox (or Mailpit in local development) and open your verification link, or paste the token below."}
+              : "Check your inbox (and spam folder) for your verification link, or paste the verification token below."}
           </CardDescription>
         </CardHeader>
 
@@ -315,11 +325,11 @@ export function VerifyEmailView() {
               className="rounded-[var(--radius-lg)] border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info)]"
             >
               <p className="font-semibold">
-                Verification email sent to {activeEmail}
+                Verification pending: email sent to {activeEmail}
               </p>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 Open the verification link from your inbox to activate your account before
-                signing in. Previous links expire after 24 hours or if you request a newer email.
+                signing in. Links are single-use and expire after 30 minutes or if you request a newer email.
               </p>
             </div>
           )}
@@ -367,16 +377,26 @@ export function VerifyEmailView() {
           {!isVerifying && !verifiedMessage && !alreadyVerifiedMessage && (
             <form onSubmit={handleManualVerify} noValidate className="space-y-4">
               {verifyError && (
-                <ErrorMessage
-                  title={
-                    verifyError.code === "VERIFICATION_TOKEN_EXPIRED"
-                      ? "Verification link expired"
-                      : verifyError.code === "VERIFICATION_TOKEN_SUPERSEDED"
+                verifyError.code === "VERIFICATION_TOKEN_EXPIRED" ? (
+                  <div
+                    role="alert"
+                    className="rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning)]"
+                  >
+                    <p className="font-semibold">Verification link expired</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      {verifyError.message}
+                    </p>
+                  </div>
+                ) : (
+                  <ErrorMessage
+                    title={
+                      verifyError.code === "VERIFICATION_TOKEN_SUPERSEDED"
                         ? "Verification link already replaced"
-                        : "Verification failed"
-                  }
-                  message={verifyError.message}
-                />
+                        : "Invalid verification link"
+                    }
+                    message={verifyError.message}
+                  />
+                )
               )}
 
               <Input

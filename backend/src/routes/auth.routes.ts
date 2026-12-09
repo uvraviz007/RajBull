@@ -20,7 +20,10 @@ import {
   forgotPasswordAccountRateLimiter,
   forgotPasswordIpRateLimiter,
   registerRateLimiter,
+  resendVerificationAccountRateLimiter,
+  resendVerificationIpRateLimiter,
   resendVerificationRateLimiter,
+  verifyEmailRateLimiter,
 } from '../middleware/rateLimit.middleware.js';
 import { requireCustomer, requireVerifiedEmail } from '../middleware/role.middleware.js';
 
@@ -29,9 +32,11 @@ const authRoutes = Router();
 authRoutes.get('/csrf', getCsrfToken);
 
 authRoutes.post('/register', registerRateLimiter, requireCsrf, register);
-authRoutes.post('/verify-email', requireCsrf, verifyEmail);
+authRoutes.post('/verify-email', verifyEmailRateLimiter, requireCsrf, verifyEmail);
 authRoutes.post(
   '/resend-verification',
+  resendVerificationIpRateLimiter,
+  resendVerificationAccountRateLimiter,
   resendVerificationRateLimiter,
   requireCsrf,
   resendVerification,

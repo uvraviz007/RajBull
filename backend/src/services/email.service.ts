@@ -58,6 +58,15 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+function formatDurationLabel(ms: number): string {
+  const totalMinutes = Math.max(1, Math.round(ms / 60000));
+  if (totalMinutes < 60) {
+    return `${totalMinutes} minute${totalMinutes === 1 ? '' : 's'}`;
+  }
+  const hours = Math.round(totalMinutes / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
 function buildBrandEmailHtml(params: {
   title: string;
   greetingName: string;
@@ -72,7 +81,8 @@ function buildBrandEmailHtml(params: {
 
   const ctaBlock =
     params.actionLabel && params.actionUrl
-      ? `<p style="margin:24px 0;"><a href="${escapeHtml(params.actionUrl)}" style="display:inline-block;background-color:#C23E73;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;">${escapeHtml(params.actionLabel)}</a></p>`
+      ? `<p style="margin:24px 0;"><a href="${escapeHtml(params.actionUrl)}" style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;">${escapeHtml(params.actionLabel)}</a></p>
+         <p style="margin:0 0 16px;font-size:12px;line-height:1.5;color:#475569;">If the button above does not work, copy and paste this link into your browser:<br /><a href="${escapeHtml(params.actionUrl)}" style="color:#0F766E;word-break:break-all;">${escapeHtml(params.actionUrl)}</a></p>`
       : '';
 
   return `<!DOCTYPE html>
@@ -81,14 +91,14 @@ function buildBrandEmailHtml(params: {
 <body style="margin:0;padding:24px;background-color:#F8FAFC;font-family:Inter,Arial,sans-serif;color:#0F172A;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
     <tr>
-      <td style="background:linear-gradient(135deg,#1D356D 0%,#52366F 45%,#86396E 80%,#C23E73 100%);padding:24px 28px;color:#FFFFFF;">
-        <div style="font-size:20px;font-weight:800;letter-spacing:-0.02em;">RAJBULL VPS</div>
-        <div style="font-size:12px;opacity:0.9;margin-top:4px;">Power. Performance. Control.</div>
+      <td style="background-color:#091E1A;padding:24px 28px;color:#FFFFFF;">
+        <div style="font-size:20px;font-weight:800;letter-spacing:-0.02em;">RAJBULL <span style="color:#34D399;">VPS</span></div>
+        <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">Power. Performance. Control.</div>
       </td>
     </tr>
     <tr>
       <td style="padding:28px;">
-        <h1 style="margin:0 0 12px;font-size:20px;color:#1D356D;">${safeTitle}</h1>
+        <h1 style="margin:0 0 12px;font-size:20px;color:#0F172A;">${safeTitle}</h1>
         <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Hello ${safeName},</p>
         <div style="font-size:14px;line-height:1.6;color:#334155;">${params.bodyHtml}</div>
         ${ctaBlock}
@@ -100,6 +110,38 @@ function buildBrandEmailHtml(params: {
 </html>`;
 }
 
+async function sendViaResend(options: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<boolean> {
+  if (!env.RESEND_API_KEY) {
+    return false;
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.SMTP_FROM,
+      to: [options.to],
+      subject: options.subject,
+      text: options.text,
+      html: options.html,
+    }),
+    signal: AbortSignal.timeout(5000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Resend API error: HTTP ${response.status}`);
+  }
+  return true;
+}
+
 async function deliverMail(options: {
   to: string;
   subject: string;
@@ -108,6 +150,20 @@ async function deliverMail(options: {
 }): Promise<boolean> {
   if (env.NODE_ENV === 'test') {
     testOutbox.push({ to: options.to, subject: options.subject, text: options.text });
+    // In test mode, avoid external network calls unless explicitly testing SMTP failure
+    if (!env.SMTP_HOST && !env.RESEND_API_KEY) {
+      return true;
+    }
+  }
+
+  if (env.EMAIL_PROVIDER === 'resend') {
+    if (!env.RESEND_API_KEY) {
+      if (env.NODE_ENV === 'development') {
+        console.warn(`Email delivery skipped (${options.subject}): RESEND_API_KEY is not configured.`);
+      }
+      return env.NODE_ENV === 'test';
+    }
+    return sendViaResend(options);
   }
 
   const transporter = getTransporter();
@@ -140,20 +196,19 @@ export async function sendVerificationEmail(
 ): Promise<boolean> {
   const baseUrl = env.FRONTEND_URL.replace(/\/$/, '');
   const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(email)}`;
+  const expiryLabel = formatDurationLabel(env.EMAIL_VERIFICATION_TTL_MS);
 
   return deliverMail({
     to: email,
     subject: 'Verify your RAJBULL VPS email address',
-    text: `Hello ${fullName},\n\nPlease verify your email address for RAJBULL VPS by opening:\n${verifyUrl}\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this message.`,
+    text: `Hello ${fullName},\n\nPlease verify your email address for RAJBULL VPS by opening:\n${verifyUrl}\n\nThis link is single-use and expires in ${expiryLabel}. If you did not create this account, you can ignore this message.`,
     html: buildBrandEmailHtml({
       title: 'Verify Your Email Address',
       greetingName: fullName,
-      bodyHtml:
-        '<p>Thank you for creating a RAJBULL VPS account. Confirm your email address below to activate sign-in access.</p>',
+      bodyHtml: `<p>Thank you for creating a RAJBULL VPS account. Confirm your email address below to activate sign-in access.</p><p><strong>Expiration notice:</strong> This single-use verification link expires in <strong>${escapeHtml(expiryLabel)}</strong>.</p>`,
       actionLabel: 'Verify Email Address',
       actionUrl: verifyUrl,
-      footerNote:
-        'This verification link is single-use and expires in 24 hours. If you did not register, no action is needed.',
+      footerNote: `This verification link is single-use and expires in ${expiryLabel}. If you did not register, no action is needed.`,
     }),
   });
 }
@@ -168,20 +223,19 @@ export async function sendPasswordResetEmail(
 ): Promise<boolean> {
   const baseUrl = env.FRONTEND_URL.replace(/\/$/, '');
   const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  const expiryLabel = formatDurationLabel(env.PASSWORD_RESET_TTL_MS);
 
   return deliverMail({
     to: email,
     subject: 'RAJBULL VPS Password Reset Request',
-    text: `Hello ${fullName},\n\nA password reset was requested for your RAJBULL VPS account. Open the link below to set a new password:\n${resetUrl}\n\nThis link expires in 15 minutes. If you did not request a reset, you can safely ignore this email.`,
+    text: `Hello ${fullName},\n\nA password reset was requested for your RAJBULL VPS account. Open the link below to set a new password:\n${resetUrl}\n\nThis link expires in ${expiryLabel}. If you did not request a reset, you can safely ignore this email.`,
     html: buildBrandEmailHtml({
       title: 'Reset Your Password',
       greetingName: fullName,
-      bodyHtml:
-        '<p>We received a request to reset your RAJBULL VPS password. Use the button below to choose a new password.</p>',
+      bodyHtml: `<p>We received a request to reset your RAJBULL VPS password. Use the button below to choose a new password.</p><p><strong>Expiration notice:</strong> This reset link expires in <strong>${escapeHtml(expiryLabel)}</strong>.</p>`,
       actionLabel: 'Reset Password',
       actionUrl: resetUrl,
-      footerNote:
-        'This reset link expires in 15 minutes and can only be used once. If you did not request this, your password has not changed.',
+      footerNote: `This reset link expires in ${expiryLabel} and can only be used once. If you did not request this, your password has not changed.`,
     }),
   });
 }

@@ -66,7 +66,7 @@ const envSchema = z
       .number()
       .int()
       .positive()
-      .default(24 * 60 * 60 * 1000),
+      .default(30 * 60 * 1000),
     PASSWORD_RESET_TTL_MS: z.coerce
       .number()
       .int()
@@ -102,6 +102,12 @@ const envSchema = z
       .transform((v) => (v === '' ? undefined : v)),
     RAZORPAY_CURRENCY: z.literal('INR').default('INR'),
 
+    EMAIL_PROVIDER: z.enum(['smtp', 'resend']).default('smtp'),
+    RESEND_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().positive().default(1025),
     SMTP_SECURE: booleanStringSchema,
@@ -200,6 +206,13 @@ const envSchema = z
           path: ['MONITORING_TOKEN_HMAC_SECRET'],
           message:
             'MONITORING_TOKEN_HMAC_SECRET (or VPS_CREDENTIAL_ENCRYPTION_KEY) is required in production mode',
+        });
+      }
+      if (data.EMAIL_PROVIDER === 'resend' && !data.RESEND_API_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RESEND_API_KEY'],
+          message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend in production mode',
         });
       }
     }
